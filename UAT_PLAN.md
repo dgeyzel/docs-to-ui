@@ -39,7 +39,7 @@ It does not repeat the automated test suite. Where a behavior is hard to trigger
 **Entry**
 - [ ] The automated suites pass: `uv run --directory docs_app pytest`, `uv run --directory tuning_app pytest`, and both with `-m e2e`.
 - [ ] The three code checks pass (`AGENTS.md` §1).
-- [ ] The test-data kit (§4) has been prepared.
+- [ ] The test-data kit (§4) has been prepared, and `UAT` points at it.
 - [ ] A Gemini API key (generation) and an Anthropic API key (the default judge) with enough quota are available, set in both `docs_app/.env` and `tuning_app/.env`.
 - [ ] For section K only: a Langfuse project, with its public key, secret key, base URL and project ID.
 - [ ] For section R only: Docker Desktop with WSL integration.
@@ -64,32 +64,53 @@ For every **F**, record: the steps to reproduce, expected vs. actual behavior, t
 
 ## 4. Test-Data Kit
 
-Prepare these files in a `uat-data/` folder outside the repository before starting. Appendix A has one-line commands for the files that are hard to make by hand.
+Put these files in one folder **outside the repository**, for example `~/code/uat-data`, and point `UAT` at it in every shell you test from:
 
-| ID | File | Contents |
+```bash
+export UAT=~/code/uat-data
+```
+
+Test steps name each file directly, and commands use `$UAT/<file>`. Appendix A has commands for the files that are hard to make by hand.
+
+The files are listed in the order the test cases first use them.
+
+**Input handling (sections B and C)**
+
+| File | Contents | Used in |
 |---|---|---|
-| D01 | `petstore-3.0.json` | Small OpenAPI 3.0 JSON spec: about 5 operations, 2 tags, some operations with descriptions and some without |
-| D02 | `service-3.1.yaml` | OpenAPI 3.1 YAML spec: about 10 operations |
-| D03 | `openapi-multifile.zip` | Root `openapi.yaml` with relative `$ref`s to `schemas/*.yaml` and `paths/*.yaml` |
-| D04 | `remote-ref.yaml` | OpenAPI spec with a `$ref: "https://example.com/schema.yaml"` |
-| D05 | `broken.yaml` | Invalid OpenAPI (for example, broken YAML indentation on a known line) |
-| D06 | `single_module.py` | One Python module with 3 public functions (with docstrings and type hints), 1 public class with 2 methods, and 1 `_private` function |
-| D07 | `pkg-src-layout.zip` | A `src/acme/` package: `__init__.py` re-exports `Client` from `client.py` and lists it in `__all__`, plus `utils.py`, a `tests/` folder, a `.venv/` folder, and a `__pycache__/` folder |
-| D08 | `github-style.zip` | Any Python package zipped inside a single top-level folder `acme-main/` |
-| D09 | `syntax_error.py` | Python file with a syntax error on a known line (for example, line 12) |
-| D10 | `xss_docstring.py` | Python function whose docstring contains `<script>alert('x')</script>` and `<img src=x onerror=alert(1)>` |
-| D11 | `large-openapi.json` | OpenAPI spec of about **900 KB** with a few hundred operations |
-| D12 | `too-large.json` | Any valid file of about **1.2 MB** |
-| D13 | `zip-slip.zip` | An entry whose path is `../../evil.py` |
-| D14 | `zip-symlink.zip` | An entry that is a symlink |
-| D15 | `zip-bomb.zip` | Compresses to under 1 MB but expands to more than 50 MB |
-| D16 | `zip-many.zip` | More than 5,000 tiny entries (still under 1 MB) |
-| D17 | `zip-mixed-junk.zip` | Valid Python package plus a non-UTF-8 `.py` file, a nested `inner.zip`, and a `.png` |
-| D18 | `mixed-lang.zip` | Python package plus an `openapi.yaml` |
-| D19 | `two-entries.zip` | Two independent OpenAPI documents, `v1/openapi.yaml` and `v2/openapi.yaml` |
-| D20 | `prompt-v2.json` | A prompt version export (made in M05) with its `version` changed to `imported` |
-| D21 | `emoji-escaped.json` | Small OpenAPI 3.1 JSON spec whose title and a summary contain emoji, written as `\uXXXX` escapes (how `json.dumps` writes them) |
-| D22 | `emoji-broken.json` | D21 with a JSON syntax error added near the end, on a known line |
+| `petstore-3.0.json` | Small OpenAPI 3.0 JSON spec: 5 operations, 2 tags, some operations with descriptions and some without | A04, B01, D09, E01–E06, K02–K03, L03–L04, M03, N02–N05, T01, T04, T11 |
+| `service-3.1.yaml` | OpenAPI 3.1 YAML spec: about 10 operations | B02, D01, N02, T02, T05 |
+| `single_module.py` | One Python module: 3 public functions (with docstrings and type hints), 1 public class with 2 methods, and 1 `_private` function | B03, E08 |
+| `openapi-multifile.zip` | Root `openapi.yaml` with relative `$ref`s to `schemas/*.yaml` and `paths/*.yaml` | B04, N02, N04 |
+| `remote-ref.yaml` | OpenAPI spec with a `$ref: "https://example.com/schema.yaml"` | B05 |
+| `broken.yaml` | Invalid OpenAPI: broken YAML indentation on **line 9** | B06, D03, T05, T11 |
+| `syntax_error.py` | Python file with a syntax error on **line 12** | B06 |
+| `pkg-src-layout.zip` | A `src/acme/` package: `__init__.py` re-exports `Client` from `client.py` and lists it in `__all__`; `client.py` also has a `_private` function; plus `utils.py`, a `tests/` folder, a `.venv/` folder, and a `__pycache__/` folder holding a `.py` and a `.pyc` | B07, B08, E07 |
+| `github-style.zip` | Any Python package zipped inside a single top-level folder `acme-main/` | B09 |
+| `mixed-lang.zip` | A Python package plus an `openapi.yaml` | B11 |
+| `two-entries.zip` | Two independent OpenAPI documents, `v1/openapi.yaml` and `v2/openapi.yaml` | B12, T03 |
+| `large-openapi.json` | OpenAPI spec of **850–1,000 KB** (under the 1,048,576-byte cap) with a few hundred operations | B13, D02, D05, D06, T06, T11 |
+| `too-large.json` | Any valid file of about **1.2 MB** | B14, T04 |
+| `emoji-escaped.json` | Small OpenAPI 3.1 JSON spec whose title and a summary contain emoji, written as `\uXXXX` escapes (how `json.dumps` writes them); one operation, `POST /reactions` | B15 |
+| `emoji-broken.json` | `emoji-escaped.json` with a stray `,]` added on **line 14** | B16 |
+| `zip-slip.zip` | An entry whose path is `../../evil.py` | C01 |
+| `zip-symlink.zip` | An entry that is a symlink | C02 |
+| `zip-bomb.zip` | Compresses to under 1 MB but expands to more than 50 MB | C03 |
+| `zip-many.zip` | More than 5,000 tiny entries (still under 1 MB) | C04 |
+| `zip-mixed-junk.zip` | A valid Python package plus a non-UTF-8 `.py` file, a nested `inner.zip`, and a `.png` | C05 |
+
+**Doc page content (section E)**
+
+| File | Contents | Used in |
+|---|---|---|
+| `xss_docstring.py` | Python function whose docstring contains `<script>alert('x')</script>` and `<img src=x onerror=alert(1)>` | E10 |
+
+**Tuning app (sections M and N)**
+
+| File | Contents | Used in |
+|---|---|---|
+| `prompt-v2.json` | A prompt version export: made during M05 by downloading `v2` and changing its `version` to `imported` | M05 |
+| `python-gold-set.json` | Optional. A valid gold-set file: run `uv run python scripts/build_python_gold_set.py` from the repo and copy `gold-data/python-gold-set.json` here | N06 |
 
 ---
 
@@ -124,7 +145,7 @@ Result: ___ Notes: ______________________
 
 **UAT-A04: Each worker serves only its own queue** (§14) · High
 1. Stop the Tuning app (and so its worker), leaving the Docs app running.
-2. In the Docs app, generate D01. Then start the Tuning app and run **Test connection** on any model.
+2. In the Docs app, generate `petstore-3.0.json`. Then start the Tuning app and run **Test connection** on any model.
 
 **Expected:** The generation completes while the Tuning app is down. The connection test stays pending until the Tuning app's worker is running, and then completes. Neither worker logs an unknown-job error.
 
@@ -147,7 +168,7 @@ Result: ___ Notes: ______________________
 ### B. Input Handling (Docs app)
 
 **UAT-B01: Paste OpenAPI JSON** (§4) · Critical
-1. Paste the contents of D01 into the paste box.
+1. Paste the contents of `petstore-3.0.json` into the paste box.
 2. Set the language to OpenAPI and submit.
 
 **Expected:** A status fragment appears straight away and begins polling. The generation succeeds.
@@ -155,56 +176,56 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-B02: Upload an OpenAPI YAML file** (§4) · Critical
-1. Upload D02 without setting a language.
+1. Upload `service-3.1.yaml` without setting a language.
 
 **Expected:** The language is detected as OpenAPI automatically, and the generation succeeds.
 
 Result: ___ Notes: ______________________
 
 **UAT-B03: Upload a single Python module** (§4) · Critical
-1. Upload D06 without setting a language.
+1. Upload `single_module.py` without setting a language.
 
 **Expected:** The language is detected as Python, and the generation succeeds.
 
 Result: ___ Notes: ______________________
 
 **UAT-B04: Multi-file OpenAPI zip** (§4, §10) · High
-1. Upload D03.
+1. Upload `openapi-multifile.zip`.
 
 **Expected:** The relative `$ref`s resolve. Operations and schemas from the referenced files appear on the doc page.
 
 Result: ___ Notes: ______________________
 
 **UAT-B05: Remote `$ref` is rejected** (§10, AGENTS §7) · High
-1. Upload D04.
+1. Upload `remote-ref.yaml`.
 
 **Expected:** The generation fails with an input error that names the remote reference. No network request is made to `example.com`.
 
 Result: ___ Notes: ______________________
 
 **UAT-B06: Broken input fails before any model call** (§4) · High
-1. Upload D05, then D09.
+1. Upload `broken.yaml`, then `syntax_error.py`.
 
-**Expected:** Each fails with `input_error`, showing the file and the correct line. The generation records no tokens or cost, and its trace has no LLM span.
+**Expected:** Each fails with `input_error`, showing the file and the correct line (`broken.yaml` line 9, `syntax_error.py` line 12). The generation records no tokens or cost, and its trace has no LLM span.
 
 Result: ___ Notes: ______________________
 
 **UAT-B07: Python package zip in src layout** (§4, §10) · Critical
-1. Upload D07.
+1. Upload `pkg-src-layout.zip`.
 
 **Expected:** Module paths start at `acme` (not `src.acme`). The generation succeeds.
 
 Result: ___ Notes: ______________________
 
 **UAT-B08: Default excludes** (§10) · High
-1. On the D07 generation page, open the file manifest.
+1. On the `pkg-src-layout.zip` generation page, open the file manifest.
 
 **Expected:** Files under `tests/`, `.venv/` and `__pycache__/` are listed as **skipped**, each with a reason. No operations from them appear on the doc page.
 
 Result: ___ Notes: ______________________
 
 **UAT-B09: GitHub-style root folder is stripped** (§10) · Medium
-1. Upload D08.
+1. Upload `github-style.zip`.
 
 **Expected:** Module paths do not include `acme-main`.
 
@@ -218,30 +239,30 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-B11: Language override** (§4) · Medium
-1. Upload D18 with no override. Note which adapter is chosen.
-2. Upload D18 again, choosing the other language explicitly.
+1. Upload `mixed-lang.zip` with no override. Note which adapter is chosen.
+2. Upload `mixed-lang.zip` again, choosing the other language explicitly.
 
 **Expected:** In both runs one adapter is used, and the other language's files are listed as skipped. The override is respected.
 
 Result: ___ Notes: ______________________
 
 **UAT-B12: OpenAPI entry file** (§4) · High
-1. Upload D19 with no entry file.
+1. Upload `two-entries.zip` with no entry file.
 2. Upload it again with the entry file `v2/openapi.yaml`.
 
 **Expected:** The first fails with `input_error` asking for an entry file. The second documents only the v2 API.
 
 Result: ___ Notes: ______________________
 
-**UAT-B13: Size cap, just under** (§3 D8) · High
-1. Upload D11 (about 900 KB).
+**UAT-B13: Size cap, just under** (§3, spec D8) · High
+1. Upload `large-openapi.json` (about 900 KB).
 
 **Expected:** The upload is accepted and a generation is created.
 
 Result: ___ Notes: ______________________
 
-**UAT-B14: Size cap, over** (§3 D8, §10) · High
-1. Upload D12 (about 1.2 MB).
+**UAT-B14: Size cap, over** (§3, spec D8, §10) · High
+1. Upload `too-large.json` (about 1.2 MB).
 2. Paste more than 1 MB of text.
 
 **Expected:** Both are rejected at the form with a clear size message. No generation is created; the history list is unchanged.
@@ -249,17 +270,17 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-B15: JSON with escaped emoji** (§10) · High
-1. Upload D21 without setting a language.
-2. Paste the contents of D21 and submit.
+1. Upload `emoji-escaped.json` without setting a language.
+2. Paste the contents of `emoji-escaped.json` and submit.
 
 **Expected:** Both are detected as OpenAPI and succeed, with one operation, `POST /reactions`. (Before R7 both failed with *Invalid YAML/JSON: found invalid Unicode character escape code*.)
 
 Result: ___ Notes: ______________________
 
 **UAT-B16: Broken JSON with escaped emoji** (§10) · Medium
-1. Upload D22.
+1. Upload `emoji-broken.json`.
 
-**Expected:** The generation fails with **Input error**, an **Invalid JSON** message, and the line where the JSON actually breaks, not the line of the first emoji.
+**Expected:** The generation fails with **Input error**, an **Invalid JSON** message, and line 14, where the JSON actually breaks, not the line of the first emoji.
 
 Result: ___ Notes: ______________________
 
@@ -268,35 +289,35 @@ Result: ___ Notes: ______________________
 For each case below, confirm afterwards that **no files were written anywhere on disk** outside the app's normal temp paths. Checking the repo folder for new files is enough.
 
 **UAT-C01: Zip-slip path** (§10) · Critical
-1. Upload D13.
+1. Upload `zip-slip.zip`.
 
 **Expected:** `input_error` naming the unsafe path. No file is created outside the bundle.
 
 Result: ___ Notes: ______________________
 
 **UAT-C02: Symlink entry** (§10) · Critical
-1. Upload D14.
+1. Upload `zip-symlink.zip`.
 
 **Expected:** The upload is rejected, with a message about the symlink.
 
 Result: ___ Notes: ______________________
 
 **UAT-C03: Zip bomb** (§10) · Critical
-1. Upload D15.
+1. Upload `zip-bomb.zip`.
 
 **Expected:** It fails quickly with a limit error. The app stays responsive, and memory doesn't spike to the full expanded size.
 
 Result: ___ Notes: ______________________
 
 **UAT-C04: Too many entries** (§10) · High
-1. Upload D16.
+1. Upload `zip-many.zip`.
 
 **Expected:** It fails with an entry-limit error.
 
 Result: ___ Notes: ______________________
 
 **UAT-C05: Junk entries are skipped, not fatal** (§10) · High
-1. Upload D17.
+1. Upload `zip-mixed-junk.zip`.
 
 **Expected:** The generation succeeds. The non-UTF-8 file, the nested zip and the image appear as skipped in the manifest, each with a reason.
 
@@ -305,7 +326,7 @@ Result: ___ Notes: ______________________
 ### D. Generation Job and Status UI (Docs app)
 
 **UAT-D01: Status progression** (§4, §6.6) · High
-1. Submit D02 and watch the status fragment.
+1. Submit `service-3.1.yaml` and watch the status fragment.
 
 **Expected:** The stage updates about every 2 seconds (bundle, generate, merge). On success, the browser moves to the doc page by itself.
 
@@ -313,14 +334,14 @@ Result: ___ Notes: ______________________
 
 **UAT-D02: Large input is split into parts** (§6.4) · High · *Needs a Tuning app change*
 1. In the Tuning app, edit the active model and set **Max input tokens** to 20000.
-2. Submit D11 in the Docs app.
+2. Submit `large-openapi.json` in the Docs app.
 
 **Expected:** The status shows "Generated N of M parts", and the count rises. The page merges all parts, with one overview for the whole API. Record the duration. Restore the model's setting afterwards.
 
 Result: ___ Notes: ______________________ Duration: ______
 
 **UAT-D03: Polling stops on failure** (§6.6) · Medium
-1. Submit D05 with the browser's network tab open.
+1. Submit `broken.yaml` with the browser's network tab open.
 
 **Expected:** An error fragment with a **Retry** button appears. The status requests stop after the failure response.
 
@@ -335,14 +356,14 @@ Result: ___ Notes: ______________________
 
 **UAT-D05: Soft timeout** (§6.6) · Medium · *Needs a configuration change*
 1. Set `PLAIN_GENERATIONS_TIMEOUT_S=10` in `docs_app/.env` and restart the Docs app.
-2. Submit D11 with the split from D02.
+2. Submit `large-openapi.json` with the split from UAT-D02.
 
 **Expected:** The generation fails with `timeout`, and the UI says so clearly. Reset the setting afterwards.
 
 Result: ___ Notes: ______________________
 
 **UAT-D06: Worker killed mid-run** (§6.6) · High · *Needs process control*
-1. Submit D11 (split as in D02).
+1. Submit `large-openapi.json` (split as in UAT-D02).
 2. While it is generating, kill the Docs app's worker process.
 3. Restart it and wait at least 5 minutes, which is the heartbeat timeout.
 
@@ -366,7 +387,7 @@ Result: ___ Notes: ______________________
 
 **UAT-D09: Hybrid strategy option** (§6.3) · Low · *Needs a configuration change*
 1. Set `PLAIN_GENERATIONS_ENABLE_HYBRID=true` in `docs_app/.env` and restart.
-2. Generate D01 with the **Hybrid** strategy.
+2. Generate `petstore-3.0.json` with the **Hybrid** strategy.
 
 **Expected:** The form offers the strategy; the page is built from the parser's structure with model-written descriptions, and records `hybrid`. Reset the setting afterwards.
 
@@ -374,10 +395,10 @@ Result: ___ Notes: ______________________
 
 ### E. Doc Page Content
 
-Use the D01 and D07 generations unless the case says otherwise.
+Use the `petstore-3.0.json` and `pkg-src-layout.zip` generations unless the case says otherwise.
 
 **UAT-E01: Complete coverage** (§9.5 coverage) · Critical
-1. Count the operations in D01, then the operation cards on the page.
+1. Count the operations in `petstore-3.0.json`, then the operation cards on the page.
 
 **Expected:** Every operation appears exactly once.
 
@@ -391,7 +412,7 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-E03: Existing descriptions respected** (§5) · High
-1. For operations in D01 that already have descriptions, compare the page text with the source.
+1. For operations in `petstore-3.0.json` that already have descriptions, compare the page text with the source.
 
 **Expected:** The page expands on the source description without contradicting it.
 
@@ -411,22 +432,22 @@ Result: ___ Notes: ______________________
 
 Result: ___ Notes: ______________________
 
-**UAT-E06: Stable IDs** (§5, D4) · High
-1. Generate D01 twice (Regenerate) and compare the operation anchors (`#…`) in the page URL when clicking sidebar entries.
+**UAT-E06: Stable IDs** (§5, spec D4) · High
+1. Generate `petstore-3.0.json` twice (Regenerate) and compare the operation anchors (`#…`) in the page URL when clicking sidebar entries.
 
 **Expected:** Operation IDs are `METHOD /path` for HTTP and qualified names for Python, identical across generations.
 
 Result: ___ Notes: ______________________
 
 **UAT-E07: Python public API rules** (§4) · High
-1. On the D07 page, look for the `_private` function and for `Client`.
+1. On the `pkg-src-layout.zip` page, look for the `_private` function and for `Client`.
 
-**Expected:** The `_private` function is absent. `Client` appears once, under `acme.Client`, with its source location pointing to `acme/client.py`.
+**Expected:** The `_private` function is absent. `Client` appears once, under `acme.Client`, with its source location pointing to `src/acme/client.py` (the path inside the zip; only the module name drops `src`).
 
 Result: ___ Notes: ______________________
 
 **UAT-E08: Source locations** (§5) · Medium
-1. On the D06 page, check each operation's file and line against the source.
+1. On the `single_module.py` page, check each operation's file and line against the source.
 
 **Expected:** Every shown file path and line number is correct; none point outside the input.
 
@@ -440,7 +461,7 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-E10: Script injection is neutralized** (§5, AGENTS §7) · Critical
-1. Generate docs from D10. View the page, then the HTML export.
+1. Generate docs from `xss_docstring.py`. View the page, then the HTML export.
 
 **Expected:** No alert box appears in either. The `<script>` and `onerror` content is shown as text or removed, never executed.
 
@@ -592,8 +613,8 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-K02: Switching without a restart** (§11.2) · Critical
-1. Untick **Native** and save. Wait 10 seconds and generate D01.
-2. Tick **Native** again and save. Wait 10 seconds and generate D01 again.
+1. Untick **Native** and save. Wait 10 seconds and generate `petstore-3.0.json`.
+2. Tick **Native** again and save. Wait 10 seconds and generate `petstore-3.0.json` again.
 
 **Expected:** The first generation's trace never appears in the trace list and it shows no **View trace** link; the second one's does. Neither app was restarted. The Docs app's form shows each selection read-only.
 
@@ -602,7 +623,7 @@ Result: ___ Notes: ______________________
 Precondition for K03–K06: fill in the `LANGFUSE_*` variables in both apps' `.env` files and restart both apps once.
 
 **UAT-K03: Langfuse only** (§11.2, §11.3) · High
-1. Select only **Langfuse** and generate D01.
+1. Select only **Langfuse** and generate `petstore-3.0.json`.
 
 **Expected:** The trace appears in Langfuse with the same structure as in J02. **View trace** opens the Langfuse trace page. No new rows appear in the native trace list.
 
@@ -646,20 +667,20 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-L03: Activate for the Docs app** (§6.5, §7) · Critical
-1. Activate Claude Sonnet 4.5 for the Docs app, then generate D01 in the Docs app.
+1. Activate Claude Sonnet 4.5 for the Docs app, then generate `petstore-3.0.json` in the Docs app.
 
 **Expected:** The Docs app's form shows the new model, and the generation records it. Activate Gemini again afterwards.
 
 Result: ___ Notes: ______________________
 
 **UAT-L04: Invalid API key** (§6.6) · High
-1. Set `GEMINI_API_KEY` to an invalid value in `docs_app/.env`, restart the Docs app and run D01.
+1. Set `GEMINI_API_KEY` to an invalid value in `docs_app/.env`, restart the Docs app and run `petstore-3.0.json`.
 
 **Expected:** The generation fails with `provider_error` and a clear message. The key is never shown in the UI, logs or traces. Restore the key afterwards.
 
 Result: ___ Notes: ______________________
 
-**UAT-L05: Default judge** (§9.1, D16) · Medium
+**UAT-L05: Default judge** (§9.1, spec D16) · Medium
 1. On **Settings**, set the default judge to the Docs app's active model.
 
 **Expected:** The page warns that evals of that model would grade themselves. Only models enabled for judging are offered. Restore Claude Sonnet 4.5 afterwards.
@@ -682,8 +703,8 @@ Result: ___ Notes: ______________________
 
 Result: ___ Notes: ______________________
 
-**UAT-M03: Promote, and the Docs app uses it** (§8, D12) · Critical
-1. Promote `v2`. Generate D01 in the Docs app.
+**UAT-M03: Promote, and the Docs app uses it** (§8, spec D12) · Critical
+1. Promote `v2`. Generate `petstore-3.0.json` in the Docs app.
 
 **Expected:** `v2` is active and `baseline` a candidate. The Docs app's form shows `openapi/llm/v2`, and the generation records it.
 
@@ -697,7 +718,7 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-M05: Export and import** (§8) · Low
-1. Click **Download JSON** on `v2`. Change its `version` to `imported` (D20) and import it.
+1. Click **Download JSON** on `v2`. Change its `version` to `imported`, save it in the kit as `prompt-v2.json`, and import it.
 
 **Expected:** It imports as a draft with source `imported`. Importing a malformed file is refused with a message.
 
@@ -713,35 +734,35 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-N02: Add examples three ways** (§9.2) · High
-1. Create a set "UAT OpenAPI". Add D01 (paste) seeded from the parser, D03 (zip) started empty, and D02 seeded from Gemini 3.8 Flash.
+1. Create a set "UAT OpenAPI". Add `petstore-3.0.json` (paste) seeded from the parser, `openapi-multifile.zip` (zip) started empty, and `service-3.1.yaml` seeded from Gemini 3.8 Flash.
 
 **Expected:** The input is read exactly as the Docs app reads it (the zip shows only its OpenAPI files). The model-seeded example shows progress and fills in its page when the worker finishes.
 
 Result: ___ Notes: ______________________
 
 **UAT-N03: Form editor** (§9.2) · High
-1. On the D01 example, change a summary, add a parameter, add an example, remove an operation, then save. Then enter a 250-character summary and save.
+1. On the `petstore-3.0.json` example, change a summary, add a parameter, add an example, remove an operation, then save. Then enter a 250-character summary and save.
 
 **Expected:** Add and remove don't save until **Save expected page**. Operation IDs are derived (never typed) and shown as you edit. The long summary is rejected next to its field without saving. Each save appears in the history.
 
 Result: ___ Notes: ______________________
 
 **UAT-N04: Review, approve and split** (§9.2) · High
-1. Try to approve the empty D03 example. Approve D01. Select two examples and **Assign split** → dev.
+1. Try to approve the empty `openapi-multifile.zip` example. Approve `petstore-3.0.json`. Select two examples and **Assign split** → dev.
 
 **Expected:** The empty example can't be approved. The set page counts approved examples per split and shows a content hash that changes when approved examples change.
 
 Result: ___ Notes: ______________________
 
 **UAT-N05: Import a generation and feedback** (§9.2) · High
-1. On the set page, import a finished D01 generation. Then import the 👎 feedback from H02.
+1. On the set page, import a finished `petstore-3.0.json` generation. Then import the 👎 feedback from H02.
 
 **Expected:** Each becomes a draft with the generation's input and page. The feedback example's notes hold the correction and the operation it was about. Imported items are marked as imported.
 
 Result: ___ Notes: ______________________
 
 **UAT-N06: Import a gold-set file** (§9.2) · Low
-1. Import a valid gold-set JSON file, then one naming a disabled language.
+1. Import a valid gold-set JSON file (`python-gold-set.json`, or export any set). Then import a copy with `"language"` changed to `"cobol"`.
 
 **Expected:** The first creates the set with its examples; the second is refused with a message.
 
@@ -749,7 +770,7 @@ Result: ___ Notes: ______________________
 
 ### P. Evals and Metrics (Tuning app)
 
-**UAT-P01: Run an eval** (§9.3, D13) · Critical
+**UAT-P01: Run an eval** (§9.3, spec D13) · Critical
 1. Approve at least 3 dev examples in "UAT OpenAPI". Start an eval run: `llm`, Gemini 3.8 Flash, the active prompt, Claude Sonnet 4.5 as judge.
 
 **Expected:** The run shows progress and then a summary: the total and every metric with a 95% interval, component accuracy by component, tokens, generation and judge cost. It records the gold-set hash and metric version.
@@ -777,7 +798,7 @@ Result: ___ Notes: ______________________
 
 Result: ___ Notes: ______________________
 
-**UAT-P05: Self-judging warning** (D16) · Medium
+**UAT-P05: Self-judging warning** (spec D16) · Medium
 1. Start an eval whose judge is also the generation model (enable judging on it first).
 
 **Expected:** The form and the run page warn that the model grades its own output.
@@ -800,7 +821,7 @@ Result: ___ Notes: ______________________
 
 ### Q. Optimization (Tuning app)
 
-**UAT-Q01: Optimize, evaluate and promote** (§9.4, D13) · High
+**UAT-Q01: Optimize, evaluate and promote** (§9.4, spec D13) · High
 1. Approve at least 3 train and 2 dev examples. Start an optimization run: base `openapi/llm/baseline`, BootstrapFewShot with defaults, Gemini 3.8 Flash as task model, Claude Sonnet 4.5 as judge.
 
 **Expected:** The run shows its stage, then a trial log, a candidate `opt-<run>` with a diff against its base, and a dev-split eval run. When the eval finishes, **Promote** makes the candidate active with the eval's scores. Record the duration and cost.
@@ -860,7 +881,7 @@ Result: ___ Notes: ______________________
 Run these from the WSL shell, with the Docs app and its worker running (`uv run --directory docs_app plain dev --hostname localhost --port 8443`). `-k` skips the check of the dev server's local certificate. `python3 -m json.tool` pretty-prints a response. `<id>` is the `id` from the response to the submission.
 
 **UAT-T01: Upload a file, wait, save the page** (§12.1) · Critical
-1. `curl -k -i -F file=@uat-data/petstore-3.0.json https://localhost:8443/api/v1/generations`
+1. `curl -k -i -F file=@$UAT/petstore-3.0.json https://localhost:8443/api/v1/generations`
 2. `curl -k "https://localhost:8443/api/v1/generations/<id>/page?wait=60" -o page.json`
 3. Open the generation in the browser using the `links.ui` path from step 1.
 
@@ -869,7 +890,7 @@ Run these from the WSL shell, with the Docs app and its worker running (`uv run 
 Result: ___ Notes: ______________________
 
 **UAT-T02: Submit pasted text as JSON** (§12.1) · High
-1. `python3 -c "import json; print(json.dumps({'text': open('uat-data/service-3.1.yaml').read()}))" > body.json`
+1. `python3 -c "import json; print(json.dumps({'text': open('$UAT/service-3.1.yaml').read()}))" > body.json`
 2. `curl -k -H 'Content-Type: application/json' --data @body.json https://localhost:8443/api/v1/generations`
 3. Fetch its page with `wait=60`.
 
@@ -878,7 +899,7 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-T03: Zip with an entry file** (§12.1, §10) · High
-1. Submit D19 with `-F file=@uat-data/two-entries.zip` and no entry, and wait for its page.
+1. Submit `two-entries.zip` with `-F file=@$UAT/two-entries.zip` and no entry, and wait for its page.
 2. Submit it again with `-F entry=v2/openapi.yaml` added, and wait for its page.
 
 **Expected:** The first page request answers `422 generation_failed`, and its `generation.error` asks for an entry file. The second succeeds and documents only `v2`.
@@ -888,16 +909,16 @@ Result: ___ Notes: ______________________
 **UAT-T04: Invalid submissions** (§12.1) · High
 1. POST with no file and no text: `curl -k -X POST -F language= https://localhost:8443/api/v1/generations`.
 2. POST both a file and `-F text=x`.
-3. POST D12 (over 1 MB).
-4. POST D01 with `-F language=cobol`.
+3. POST `too-large.json` (over 1 MB).
+4. POST `petstore-3.0.json` with `-F language=cobol`.
 
 **Expected:** Each answers `400` with `"code": "invalid_input"`, a clear `message`, and `fields` naming the problem field where there is one. No generation is created; `GET /api/v1/generations` is unchanged.
 
 Result: ___ Notes: ______________________
 
 **UAT-T05: Pending and failed pages** (§12.1) · High
-1. Submit D02 and immediately request its page **without** `wait`.
-2. Submit D05 and request its page with `wait=60`.
+1. Submit `service-3.1.yaml` and immediately request its page **without** `wait`.
+2. Submit `broken.yaml` and request its page with `wait=60`.
 
 **Expected:** Step 1 answers `409` with `"code": "not_ready"` and the generation's current status. Step 2 answers `422` with `"code": "generation_failed"`; `generation.error` has `input_error`, the file name and the line.
 
@@ -905,7 +926,7 @@ Result: ___ Notes: ______________________
 
 **UAT-T06: The wait is capped** (§12.1, §16) · Medium
 1. Set `PLAIN_API_MAX_WAIT_S=5` in `docs_app/.env` and restart the Docs app.
-2. Submit D11 (the slow, large spec) and time `curl -k -o /dev/null -w '%{http_code}\n' ".../generations/<id>/page?wait=60"`.
+2. Submit `large-openapi.json` (the slow, large spec) and time `curl -k -o /dev/null -w '%{http_code}\n' ".../generations/<id>/page?wait=60"`.
 3. Remove the setting and restart afterwards.
 
 **Expected:** The request returns after about 5 seconds with `409`, not 60. `wait=abc` and `wait=-1` answer `400`.
@@ -947,9 +968,9 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-T11: Client script** (§12.1) · High
-1. `uv run python scripts/d2u_client.py generate uat-data/petstore-3.0.json --out page.json --html page.html --insecure; echo $?`
-2. The same with `uat-data/broken.yaml` (D05).
-3. The same with `--timeout 1` on D11.
+1. `uv run python scripts/d2u_client.py generate $UAT/petstore-3.0.json --out page.json --html page.html --insecure; echo $?`
+2. The same with `$UAT/broken.yaml`.
+3. The same with `--timeout 1` on `$UAT/large-openapi.json`.
 4. The same with the Docs app stopped.
 
 **Expected:** Step 1 exits `0` and writes both files. Step 2 exits `1` and prints `input_error (broken.yaml:<line>)`. Step 3 exits `3` with a timeout message. Step 4 exits `1` with "Could not reach the Docs app". None of them leaves a partial `page.json` behind on failure.
@@ -971,14 +992,14 @@ Result: ___ Notes: ______________________
 | Session | Sections | Approx. time |
 |---|---|---|
 | 1 | A, B, C | 2 h |
-| 2 | D, E, F, G, H | 2.5 h (D02 and D05 runs take a while) |
+| 2 | D, E, F, G, H | 2.5 h (UAT-D02 and UAT-D05 take a while) |
 | 3 | J, K, L | 2 h |
 | 4 | M, N | 2 h |
 | 5 | P, Q | 2–3 h (depends on eval and optimization run times) |
 | 6 | R, S | 1 h |
 | 7 | T | 1.5 h |
 
-Run **A01, B01, D01, E01, G02, J02, L03, P01 and T01** first as a smoke test. If any of them fails, stop and report before continuing.
+Run **UAT-A01, B01, `petstore-3.0.json`, E01, G02, J02, L03, P01 and T01** first as a smoke test. If any of them fails, stop and report before continuing.
 
 ## 7. Results Summary
 
@@ -1016,32 +1037,32 @@ Run **A01, B01, D01, E01, G02, J02, L03, P01 and T01** first as a smoke test. If
 
 ## Appendix A: Creating the Hard-to-Make Test Files
 
-Run each command from inside `uat-data/`. They only create files there.
+Run each command from inside the kit folder (`cd "$UAT"`). They only create files there.
 
 ```bash
-# D13: zip-slip entry
+# zip-slip.zip: zip-slip entry
 python3 -c "import zipfile; z=zipfile.ZipFile('zip-slip.zip','w'); z.writestr('../../evil.py','x = 1\n'); z.close()"
 
-# D14: symlink entry (Unix permission bits mark it as a link)
+# zip-symlink.zip: symlink entry (Unix permission bits mark it as a link)
 python3 -c "import zipfile; i=zipfile.ZipInfo('link.py'); i.external_attr=(0o120777<<16); z=zipfile.ZipFile('zip-symlink.zip','w'); z.writestr(i,'/etc/passwd'); z.close()"
 
-# D15: ~60 MB of zeros, compresses to well under 1 MB
+# zip-bomb.zip: ~60 MB of zeros, compresses to well under 1 MB
 python3 -c "import zipfile; z=zipfile.ZipFile('zip-bomb.zip','w',zipfile.ZIP_DEFLATED); z.writestr('big.py', b'#'*60_000_000); z.close()"
 
-# D16: 5,001 tiny entries
+# zip-many.zip: 5,001 tiny entries
 python3 -c "import zipfile; z=zipfile.ZipFile('zip-many.zip','w',zipfile.ZIP_DEFLATED); [z.writestr(f'm{i}.py','x=1\n') for i in range(5001)]; z.close()"
 
-# D12: ~1.2 MB file
+# too-large.json: ~1.2 MB file
 python3 -c "open('too-large.json','w').write('{\"pad\":\"' + 'a'*1_250_000 + '\"}')"
 
-# Non-UTF-8 Python file for D17
+# latin1.py, the non-UTF-8 Python file to put in zip-mixed-junk.zip
 python3 -c "open('latin1.py','wb').write('# caf\xe9\nx = 1\n'.encode('latin-1'))"
 
-# D21: emoji written as \uXXXX escapes, as json.dumps does by default
+# emoji-escaped.json: emoji written as \uXXXX escapes, as json.dumps does by default
 python3 -c "import json; open('emoji-escaped.json','w').write(json.dumps({'openapi':'3.1.0','info':{'title':'Reactions \U0001F44D API','version':'1'},'paths':{'/reactions':{'post':{'summary':'Add a \U0001F389 reaction'}}}}, indent=2))"
 
-# D22: D21 with a stray ",]" on the line before the last
+# emoji-broken.json: emoji-escaped.json with a stray ",]" on the line before the last (line 14)
 python3 -c "l=open('emoji-escaped.json').read().splitlines(); open('emoji-broken.json','w').write('\n'.join(l[:-1]+['  ,]',l[-1]]))"
 ```
 
-For **D11** (large OpenAPI), generate a spec with a few hundred operations and long descriptions, or trim a large real public spec, so the file is between 850 and 1,000 KB. For **D19**, zip two small, unrelated OpenAPI documents under `v1/` and `v2/`.
+For **`large-openapi.json`**, generate a spec with a few hundred operations and long descriptions, or trim a large real public spec, so the file is between 850 and 1,000 KB. For **`two-entries.zip`**, zip two small, unrelated OpenAPI documents under `v1/` and `v2/`.

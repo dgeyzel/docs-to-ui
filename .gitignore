@@ -20,3 +20,6 @@ __pycache__
 
 # Program artifact temp files
 artifacts/**/*.tmp
+
+# Gold sets built by scripts/build_python_gold_set.py
+/gold-data/

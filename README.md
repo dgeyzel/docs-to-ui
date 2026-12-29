@@ -411,6 +411,20 @@ A gold set is a named collection of examples for one language: an input, exactly
 
 The set page shows a content hash of its approved examples; eval runs record it, so results can be tied to the exact examples they were measured on.
 
+**A ready-made Python gold set.** `scripts/build_python_gold_set.py` builds a 100-example set to import:
+
+```bash
+uv run python scripts/build_python_gold_set.py   # writes gold-data/python-gold-set.json
+```
+
+- 65 examples are single modules or small packages from permissively licensed GitHub projects, each pinned to a release commit.
+- 15 are perturbed copies of well-known modules (requests, click, Jinja, Werkzeug) with their public names and some defaults changed, so a model that answers from memory instead of the source loses faithfulness points.
+- 20 are synthetic inputs in `scripts/gold_sources/python/synthetic/`, each aimed at one Python feature (untyped code, docstring styles, overloads, async, re-exports, src layout and so on).
+
+Every input goes through the Docs app's intake, so it's stored exactly as an upload would be. Pages are seeded from the parser, and splits are assigned per project (60 train, 20 dev, 20 test). Each example's notes record its source, commit and license, plus any renames. The first run downloads about 22 MB of tarballs into `.plain/gold-sources/`; later runs reuse them. The output is gitignored, because the script rebuilds it.
+
+Import the file on **Gold sets** as **Python gold v1**. Every example is a draft: the structure is exact, but review the prose before approving. To change the set, edit `SLICES` in the script or add a folder of synthetic inputs, then rerun it.
+
 ### 11. Run evals
 
 1. Open **Evals** and click **New eval run**. Choose a gold set and split, a strategy (`llm`, `hybrid`, or `parser` as the no-model baseline), the generation model, a prompt version (empty means the active one), the judge and how many examples run at once. The form preselects the Docs app's model and the default judge, and warns when the judge is also the model being evaluated.
@@ -528,7 +542,10 @@ docs-to-ui/
 ├── design/docs-to-ui/           OpenDesign package: manifest, DESIGN.md, tokens, reference mockups
 ├── scripts/
 │   ├── install                  First-time setup
-│   └── sync_design.py           Validates the design package and copies its tokens
+│   ├── sync_design.py           Validates the design package and copies its tokens
+│   ├── d2u_client.py            Standard-library client for the Docs app's JSON API
+│   ├── build_python_gold_set.py Builds the 100-example Python gold set to import
+│   └── gold_sources/            Synthetic inputs for that gold set
 ├── tests/
 │   ├── fixtures/                OpenAPI and Python inputs, fake-model responses, adapter contracts
 │   ├── shared/                  Mirrors d2u (run by the Docs app's test suite)
