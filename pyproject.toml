@@ -23,6 +23,8 @@ exclude = [
   "shared/src/d2u/ui/assets/css/tokens.css",
   "*.md",
   "tests/fixtures",
+  # Gold-set inputs: some are untyped or undocumented on purpose.
+  "scripts/gold_sources",
   "docs_app",
   "tuning_app",
   "tests/docs_app",

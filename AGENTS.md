@@ -69,6 +69,7 @@ Plain resolves its app as `./app`, so app commands run inside a project director
 | Sync Plain's own agent rules | `uv run plain agent install` (writes to `.claude/rules/` and `.claude/skills/`) |
 | Sync design tokens | `uv run python scripts/sync_design.py` |
 | Generate a page through the Docs app's API (app and worker running) | `uv run python scripts/d2u_client.py generate <file> --out page.json --insecure` |
+| Build the Python gold set (downloads pinned GitHub sources) | `uv run python scripts/build_python_gold_set.py` (writes `gold-data/python-gold-set.json`) |
 
 Why the commands are split:
 - `plain.pytest` boots a Plain app, so tests run from an app directory. The Docs app also runs the shared library's tests, because the DB-backed ones need an app with the `d2u` packages installed.

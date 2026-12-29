@@ -310,6 +310,7 @@ A **gold set** is a named collection of **gold examples** for one language.
   - **seed from a model** (the `llm` strategy with a chosen model).
 - **Import a Docs app generation** (its input and output) as a draft.
 - **Import from feedback.** 👎 feedback with a correction becomes a draft that keeps the correction as a note.
+- **Import a gold-set file** (`GoldSetFile` JSON). `scripts/build_python_gold_set.py` builds a 100-example Python set this way: slices of permissively licensed GitHub projects at pinned commits, perturbed copies of well-known modules (renamed names and changed defaults, to catch answers written from memory), and synthetic inputs in `scripts/gold_sources/python/synthetic/`. Inputs go through the Docs app's intake, pages are seeded from the parser, splits are assigned per project, and every example is a draft.
 
 **Curating examples**
 - A form editor for the expected page: operations, parameters, types, required flags, defaults, summaries, descriptions and examples. Every save is validated by Pydantic.
@@ -524,7 +525,7 @@ docs-to-ui/
 │       ├── evals/                  # eval runs, metrics, comparison
 │       └── optimization/           # DSPy wrapper, optimizers, runs
 ├── design/docs-to-ui/              # OpenDesign package (never edited by agents)
-├── scripts/sync_design.py, d2u_client.py
+├── scripts/sync_design.py, d2u_client.py, build_python_gold_set.py, gold_sources/
 ├── tests/                          # shared/, docs_app/, tuning_app/, e2e/, fixtures/
 ├── Dockerfile                      # base, test, docs, tuning stages
 ├── docker-compose.yml              # postgres
