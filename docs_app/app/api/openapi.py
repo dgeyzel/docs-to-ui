@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from d2u.generations.models import GenerationStatus
 from d2u.schemas.api import (
     ApiError,
     FeedbackCreated,
@@ -74,7 +75,7 @@ def _paths() -> JsonObject:
                         "required": False,
                         "schema": {
                             "type": "string",
-                            "enum": ["pending", "running", "succeeded", "failed"],
+                            "enum": [status.value for status in GenerationStatus],
                         },
                         "description": "Only generations with this status.",
                     },
@@ -169,7 +170,10 @@ def _paths() -> JsonObject:
                     "200": _json("DocPage", "The page."),
                     "404": NOT_FOUND,
                     "409": _error("The generation hasn't finished (`not_ready`)."),
-                    "422": _error("The generation failed (`generation_failed`)."),
+                    "422": _error(
+                        "The generation failed (`generation_failed`) or was "
+                        "cancelled (`generation_cancelled`)."
+                    ),
                 },
             }
         },

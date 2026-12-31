@@ -253,3 +253,15 @@ def test_feedback_on_an_operation_is_saved(testbrowser) -> None:
     feedback = Feedback.query.get(Feedback.generation.id.equals(generation.id))
     assert (feedback.operation_id, feedback.score) == ("GET /pets", -1)
     assert feedback.comment == "The limit maximum is 100."
+
+
+def test_a_waiting_generation_is_cancelled(testbrowser) -> None:
+    # No worker fixture, so the generation stays pending.
+    page = testbrowser.new_page()
+    submit_paste(page, PETSTORE)
+
+    page.get_by_role("button", name="Cancel").click()
+
+    expect(page.get_by_text("This generation was cancelled")).to_be_visible()
+    expect(page.get_by_role("button", name="Cancel")).to_have_count(0)
+    expect(page.get_by_role("button", name="Regenerate")).to_be_visible()

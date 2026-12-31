@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ import openai
 import pydantic
 
 from d2u.generation.exceptions import (
+    GenerationCancelledError,
     LLMConfigurationError,
     OutputValidationError,
     ProviderError,
@@ -139,6 +141,21 @@ def is_gemini_3_or_newer(litellm_model: str) -> bool:
     return bool(match) and int(match.group(1)) >= 3
 
 
+def refuses_sampling_params(litellm_model: str) -> bool:
+    """Whether a model must never receive temperature, top_p or top_k.
+
+    True for Gemini 3 and later, and for models that LiteLLM's model list
+    marks as refusing them, such as Claude Sonnet 5.6.
+    """
+    if is_gemini_3_or_newer(litellm_model):
+        return True
+    without_provider = litellm_model.partition("/")[2]
+    for name in (litellm_model, without_provider):
+        if name in litellm.model_cost:
+            return litellm.model_cost[name].get("supports_sampling_params") is False
+    return False
+
+
 def api_key_is_set(model: ModelSpec) -> bool:
     """Whether the variable named by `api_key_env` is set (or none is needed).
 
@@ -177,19 +194,19 @@ def check_params(litellm_model: str, params: Mapping[str, Any]) -> None:
     """Reject call parameters a model must never receive.
 
     Raises:
-        LLMConfigurationError: A reserved key is set, or a Gemini 3 model is
-            given a sampling parameter.
+        LLMConfigurationError: A reserved key is set, or a model that refuses
+            sampling parameters is given one.
     """
     reserved = sorted(set(params) & set(RESERVED_PARAMS))
     if reserved:
         raise LLMConfigurationError(
             f"Parameters set by the client: {', '.join(reserved)}"
         )
-    if is_gemini_3_or_newer(litellm_model):
+    if refuses_sampling_params(litellm_model):
         sampling = sorted(set(params) & set(SAMPLING_PARAMS))
         if sampling:
             raise LLMConfigurationError(
-                f"Gemini 3 models don't take sampling parameters ({', '.join(sampling)}); "
+                f"{litellm_model} doesn't take sampling parameters ({', '.join(sampling)}); "
                 "use reasoning_effort."
             )
 
@@ -256,18 +273,21 @@ def complete_structured[T: pydantic.BaseModel](
     response_model: type[T],
     fake: FakeResponses | None = None,
     find_problem: Callable[[T], str | None] | None = None,
+    stop: threading.Event | None = None,
 ) -> CallResult[T]:
     """Call the model and validate its answer as `response_model`.
 
     An answer that doesn't validate is retried once, with the validation
     error included in the retry. `find_problem` can reject a valid answer in
-    the same way, by returning what is wrong with it.
+    the same way, by returning what is wrong with it. Setting `stop` while the
+    first call is in flight prevents the retry.
 
     Raises:
         LLMConfigurationError: Bad parameters, a missing key, or no fixtures
             for the fake model.
         ProviderError: The provider failed.
         OutputValidationError: Neither answer was acceptable.
+        GenerationCancelledError: A retry was needed after `stop` was set.
     """
     check_params(model.litellm_model, model.params)
     usage = Usage()
@@ -275,6 +295,8 @@ def complete_structured[T: pydantic.BaseModel](
     last_error: pydantic.ValidationError | None = None
     failure = ""
     for attempt in (1, 2):
+        if attempt == 2 and stop is not None and stop.is_set():
+            raise GenerationCancelledError("The generation stopped before a retry.")
         content, call_usage = _call(model, attempt_messages, response_model, fake)
         usage = usage + call_usage
         try:

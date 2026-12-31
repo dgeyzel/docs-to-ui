@@ -1,4 +1,5 @@
 import json
+import re
 from io import BytesIO
 
 import pytest
@@ -6,6 +7,7 @@ from d2u.generations.models import Generation
 from d2u.schemas.docpage import DocPage
 from plain.test import Client
 
+from app.generate import views
 from app.generate.jobs import GenerateDocJob
 from tests.helpers import read_fixture
 
@@ -220,6 +222,46 @@ def test_home_page_lists_recent_generations() -> None:
     assert "Pasted input" in html
     assert "succeeded" in html
     assert "OpenAPI" in html
+
+
+def test_the_table_starts_with_the_number_and_shows_the_prompt_version() -> None:
+    Client().post("/generations", data={"text": PETSTORE, "language": ""})
+    generation = only_generation()
+
+    html = Client().get("/").content.decode()
+
+    headings = re.findall(r'<th scope="col">([^<]+)</th>', html)
+    assert headings == ["No.", "Status", "Input", "Language", "Prompt", "Created"]
+    cells = re.findall(r"<td[^>]*>(.*?)</td>", html, re.DOTALL)
+    assert cells[0] == f"#{generation.id}"
+    assert cells[4] == "openapi/llm/baseline"
+
+
+def test_older_generations_are_on_later_pages(monkeypatch) -> None:
+    monkeypatch.setattr(views, "GENERATIONS_PER_PAGE", 2)
+    for _ in range(5):
+        Client().post("/generations", data={"text": PETSTORE, "language": ""})
+    newest_first = [g.id for g in Generation.query.order_by("-id")]
+
+    def listed(page: str) -> list[int]:
+        html = Client().get(f"/?page={page}").content.decode()
+        return [int(n) for n in re.findall(r'<td class="mono-text">#(\d+)</td>', html)]
+
+    assert listed("1") == newest_first[:2]
+    assert listed("2") == newest_first[2:4]
+    assert listed("3") == newest_first[4:]
+    assert listed("99") == newest_first[4:]
+    assert listed("oops") == newest_first[:2]
+    middle = Client().get("/?page=2").content.decode()
+    assert "Page 2 of 3" in middle
+    assert 'href="/?page=1#generations-heading">Newer</a>' in middle
+    assert 'href="/?page=3#generations-heading">Older</a>' in middle
+
+
+def test_one_page_of_generations_has_no_page_links() -> None:
+    Client().post("/generations", data={"text": PETSTORE, "language": ""})
+
+    assert "Generation pages" not in Client().get("/").content.decode()
 
 
 def test_detail_page_returns_404_for_unknown_generations() -> None:

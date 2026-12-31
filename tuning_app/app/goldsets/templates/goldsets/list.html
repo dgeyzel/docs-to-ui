@@ -7,6 +7,7 @@
     <section class="card" aria-labelledby="goldsets-heading">
         <h1 class="card-title" id="goldsets-heading">Gold sets</h1>
         <p class="hint">Curated inputs with reference pages. Only approved examples are used by eval runs.</p>
+        {% if message %}<p class="form-success" role="status">{{ message }}</p>{% endif %}
         {% if gold_sets %}
         <div class="table-scroll">
             <table class="data-table">

@@ -2,6 +2,7 @@ import json
 from io import BytesIO
 
 import pytest
+from d2u.generations.models import Generation
 from d2u.registry.lookups import require_active_prompt
 from d2u.registry.models import PromptPromotion, PromptVersion
 from plain.test import Client
@@ -240,3 +241,70 @@ def test_invalid_import_files_are_rejected() -> None:
 
     assert response.status_code == 422
     assert "Not a valid prompt version file" in response.content.decode()
+
+
+def rename(prompt: PromptVersion, version: str):
+    return Client().post(
+        f"/tuning/prompts/{prompt.id}", data={"form": "rename", "version": version}
+    )
+
+
+@pytest.mark.parametrize("status", ["draft", "candidate", "active"])
+def test_a_version_of_any_status_can_be_renamed(status: str) -> None:
+    prompt = baseline() if status == "active" else new_draft("opt-1")
+    PromptVersion.query.filter(id=prompt.id).update(status=status)
+
+    response = rename(prompt, "concise")
+
+    assert response.headers["Location"].endswith("?message=renamed")
+    renamed = PromptVersion.query.get(prompt.id)
+    assert (renamed.version, renamed.status) == ("concise", status)
+    assert renamed.instructions == prompt.instructions
+
+
+def test_renaming_updates_the_label_on_generations_and_eval_runs() -> None:
+    draft = new_draft("opt-1")
+    gold_set = GoldSet(name="Pets", language="openapi")
+    gold_set.create()
+    for prompt in (draft, baseline()):
+        Generation(
+            input_origin="paste",
+            input_blob=b"x",
+            input_sha256="0" * 64,
+            input_bytes=1,
+            prompt_version=prompt,
+            prompt_label=str(prompt),
+        ).create()
+        EvalRun(
+            gold_set=gold_set,
+            split="dev",
+            strategy="llm",
+            prompt_version=prompt,
+            prompt_label=str(prompt),
+            metric_version=MetricVersion.query.get(version=1),
+        ).create()
+
+    rename(draft, "concise")
+
+    expected = ["openapi/llm/concise", "openapi/llm/baseline"]
+    assert [g.prompt_label for g in Generation.query.order_by("id")] == expected
+    assert [r.prompt_label for r in EvalRun.query.order_by("id")] == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "message"),
+    [
+        ("My prompt!", "Use lowercase letters"),
+        ("baseline", "already exists"),
+        ("", "Enter a new label"),
+        ("x" * 65, "Enter a new label"),
+    ],
+)
+def test_bad_new_labels_are_rejected(label: str, message: str) -> None:
+    draft = new_draft("opt-1")
+
+    response = rename(draft, label)
+
+    assert response.status_code == 422
+    assert message in response.content.decode()
+    assert PromptVersion.query.get(draft.id).version == "opt-1"

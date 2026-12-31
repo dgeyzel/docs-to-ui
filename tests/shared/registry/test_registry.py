@@ -14,7 +14,7 @@ pytestmark = pytest.mark.usefixtures("db")
 
 def test_seeds_register_gemini_and_a_claude_judge() -> None:
     gemini = ModelConfig.query.get(name="Gemini 3.8 Flash")
-    claude = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    claude = ModelConfig.query.get(name="Claude Sonnet 5.6")
     runtime = RuntimeSettings.load()
 
     assert gemini.litellm_model == "gemini/gemini-3.8-flash"

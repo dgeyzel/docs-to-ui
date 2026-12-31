@@ -34,6 +34,12 @@ class NewVersionForm(forms.Form):
         return PromptVersion.query.get(int(self.cleaned_data["base"]))
 
 
+class RenameForm(forms.Form):
+    """A new label for an existing version."""
+
+    version = forms.TextField(max_length=64)
+
+
 class ImportForm(forms.Form):
     """A prompt version JSON file, as exported from this page."""
 

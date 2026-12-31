@@ -1,12 +1,16 @@
+import threading
 import time
 from typing import Any
 
 import pytest
+from d2u.generation import strategies
 from d2u.generation.client import FakeResponses, ModelSpec
 from d2u.generation.exceptions import (
+    GenerationCancelledError,
     GenerationFailedError,
     GenerationTimeoutError,
     OutputValidationError,
+    ProviderError,
 )
 from d2u.generation.prompts import OPERATIONS_MARKER, OVERVIEW_MARKER, PromptSpec
 from d2u.generation.strategies import (
@@ -268,3 +272,44 @@ def test_parser_strategy_uses_no_llm() -> None:
     assert result.page.strategy == "parser"
     assert result.page.operations == []
     assert result.usage.calls == 0
+
+
+def test_cancelling_does_not_wait_for_the_call_in_flight(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = threading.Event()
+    checks = iter([False, False])
+    stops: list[threading.Event] = []
+
+    def blocked_call(**kwargs: Any) -> None:
+        stops.append(kwargs["stop"])
+        release.wait(timeout=30)
+        raise ProviderError("Too late to matter.")
+
+    monkeypatch.setattr(strategies, "complete_structured", blocked_call)
+    monkeypatch.setattr(strategies, "CANCEL_POLL_S", 0.01)
+    try:
+        with pytest.raises(GenerationCancelledError):
+            generate_llm(
+                source_files={"a.yaml": "openapi: 3.1.0"},
+                language="openapi",
+                model=FAKE,
+                prompt=LLM_PROMPT,
+                config=GenerationConfig(is_cancelled=lambda: next(checks, True)),
+            )
+        assert not release.is_set()
+        assert [stop.is_set() for stop in stops] == [True]
+    finally:
+        release.set()
+
+
+def test_a_cancelled_generation_makes_no_call() -> None:
+    # Without fixtures any call to the fake model would raise another error.
+    with pytest.raises(GenerationCancelledError):
+        generate_llm(
+            source_files={"a.yaml": "openapi: 3.1.0"},
+            language="openapi",
+            model=FAKE,
+            prompt=LLM_PROMPT,
+            config=GenerationConfig(is_cancelled=lambda: True),
+        )

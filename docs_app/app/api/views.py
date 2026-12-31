@@ -175,6 +175,13 @@ class PageView(ApiView):
                 message=f"Generation {generation.id} failed.",
                 generation=generation,
             )
+        if generation.status == GenerationStatus.CANCELLED:
+            return error_response(
+                status_code=422,
+                code="generation_cancelled",
+                message=f"Generation {generation.id} was cancelled.",
+                generation=generation,
+            )
         return error_response(
             status_code=409,
             code="not_ready",

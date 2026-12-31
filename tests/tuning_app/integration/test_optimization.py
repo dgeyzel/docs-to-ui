@@ -11,6 +11,8 @@ from app.goldsets.models import GoldSet
 from app.goldsets.services import create_example, parser_page
 from app.optimization import jobs
 from app.optimization.models import OptimizationRun
+from app.optimization.program import build_program
+from app.optimization.runner import save_candidate
 from tests.helpers import read_fixture
 
 pytestmark = pytest.mark.usefixtures("db")
@@ -174,7 +176,7 @@ def test_a_failing_task_model_fails_the_run_with_its_error(
     gold_set: GoldSet, judge: ModelConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    claude = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    claude = ModelConfig.query.get(name="Claude Sonnet 5.6")
     run = start(gold_set, judge, task_model=str(claude.id))
 
     run_optimization()
@@ -290,3 +292,40 @@ def test_the_optimizers_log_is_kept_as_the_trial_log(
     assert (
         "Trial log" in Client().get(f"/tuning/optimization/{run.id}").content.decode()
     )
+
+
+def test_a_renamed_candidate_is_not_exported_again(
+    gold_set: GoldSet, judge: ModelConfig
+) -> None:
+    run = start(gold_set, judge)
+    run_optimization()
+    run = OptimizationRun.query.get(run.id)
+    assert run.candidate is not None
+    Client().post(
+        f"/tuning/prompts/{run.candidate.id}",
+        data={"form": "rename", "version": "concise"},
+    )
+
+    again = save_candidate(run, build_program(run.base_prompt.to_spec()), {})
+
+    assert again.id == run.candidate.id
+    assert again.version == "concise"
+    html = Client().get(f"/tuning/optimization/{run.id}").content.decode()
+    assert "Candidate concise" in html
+
+
+def test_an_unfinished_optimization_run_keeps_its_gold_set(
+    gold_set: GoldSet, judge: ModelConfig
+) -> None:
+    run = start(gold_set, judge)
+    url = f"/tuning/goldsets/{gold_set.id}"
+
+    refused = Client().post(url, data={"form": "delete_set"})
+    assert refused.status_code == 422
+    assert f"Optimization run #{run.id} is still using" in refused.content.decode()
+
+    run_optimization()
+    run_candidate_eval()
+    assert Client().post(url, data={"form": "delete_set"}).status_code == 302
+    for page in ("/tuning/optimization", f"/tuning/optimization/{run.id}"):
+        assert "Pets" in Client().get(page).content.decode()

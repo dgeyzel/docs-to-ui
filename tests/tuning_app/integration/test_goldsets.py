@@ -1,5 +1,6 @@
 import json
 from io import BytesIO
+from typing import Any
 
 import pytest
 from d2u.generations.models import Feedback, Generation
@@ -8,7 +9,7 @@ from d2u.schemas.docpage import DocPage
 from plain.jobs.models import JobRequest
 from plain.test import Client
 
-from app.goldsets import jobs
+from app.goldsets import jobs, services
 from app.goldsets.models import GoldExample, GoldExampleRevision, GoldSet
 from app.goldsets.services import content_hash
 from tests.helpers import FIXTURES_DIR, read_fixture, zip_dir
@@ -204,7 +205,7 @@ def test_seeding_from_a_model_runs_the_llm_strategy_in_a_job() -> None:
 def test_a_failed_seed_is_shown_on_the_example(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     gold_set = make_set()
-    claude = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    claude = ModelConfig.query.get(name="Claude Sonnet 5.6")
     add_example(gold_set, fill="model", model=str(claude.id))
 
     run_queued_seed()
@@ -629,3 +630,87 @@ def test_other_feedback_cannot_be_imported(score: int, comment: str) -> None:
         in response.content.decode()
     )
     assert not GoldExample.query.filter(gold_set=gold_set).exists()
+
+
+def post_to_set(gold_set: GoldSet, **data: object):
+    return Client().post(f"/tuning/goldsets/{gold_set.id}", data=data)
+
+
+def test_only_the_selected_examples_are_deleted() -> None:
+    gold_set, other = make_set(), make_set("Other")
+    for target in (gold_set, gold_set, gold_set, other):
+        add_example(target)
+    first, second, third = GoldExample.query.filter(gold_set=gold_set).order_by("id")
+    elsewhere = only_example(other)
+
+    response = post_to_set(
+        gold_set, form="delete_examples", examples=[str(first.id), str(third.id)]
+    )
+
+    assert response.headers["Location"].endswith("?message=deleted")
+    assert [e.id for e in GoldExample.query.order_by("id")] == [
+        second.id,
+        elsewhere.id,
+    ]
+    assert GoldExampleRevision.query.filter(example__id=first.id).count() == 0
+
+
+@pytest.mark.parametrize("from_another_set", [True, False])
+def test_deleting_needs_a_selection_from_the_set(from_another_set: bool) -> None:
+    gold_set, other = make_set(), make_set("Other")
+    add_example(gold_set)
+    add_example(other)
+    data = {"examples": [str(only_example(other).id)]} if from_another_set else {}
+
+    response = post_to_set(gold_set, form="delete_examples", **data)
+
+    assert response.status_code == 422
+    assert "Select at least one example to delete." in response.content.decode()
+    assert GoldExample.query.count() == 2
+
+
+def test_an_example_can_be_deleted_from_its_own_page() -> None:
+    gold_set = make_set()
+    add_example(gold_set)
+    example = only_example(gold_set)
+
+    response = Client().post(example_url(example), data={"form": "delete"})
+
+    assert response.headers["Location"] == (
+        f"/tuning/goldsets/{gold_set.id}?message=deleted"
+    )
+    assert Client().get(example_url(example)).status_code == 404
+
+
+def test_deleting_an_example_while_a_model_fills_it_in_is_harmless(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gold_set = make_set()
+    add_example(
+        gold_set, fill="model", model=str(ModelConfig.query.get(name="Fake").id)
+    )
+    example = only_example(gold_set)
+    generate = services.generate_for_bundle
+
+    def delete_then_generate(**kwargs: Any) -> Any:
+        Client().post(example_url(example), data={"form": "delete"})
+        return generate(**kwargs)
+
+    monkeypatch.setattr(services, "generate_for_bundle", delete_then_generate)
+
+    run_queued_seed()
+
+    assert GoldExample.query.count() == 0
+
+
+def test_a_gold_set_is_deleted_with_its_examples() -> None:
+    gold_set, other = make_set(), make_set("Other")
+    add_example(gold_set)
+    add_example(other)
+
+    response = post_to_set(gold_set, form="delete_set")
+
+    assert response.headers["Location"] == "/tuning/goldsets?message=deleted"
+    assert [s.name for s in GoldSet.query.all()] == ["Other"]
+    assert [e.gold_set.id for e in GoldExample.query.all()] == [other.id]
+    assert "Deleted." in Client().get(response.headers["Location"]).content.decode()

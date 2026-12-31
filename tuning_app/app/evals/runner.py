@@ -142,6 +142,8 @@ def create_run(
         )
     run = EvalRun(
         gold_set=gold_set,
+        gold_set_name=gold_set.name,
+        language=gold_set.language,
         split=split,
         strategy=strategy,
         llm_model=model if strategy != "parser" else None,
@@ -322,7 +324,7 @@ def _run_settings(run: EvalRun) -> RunSettings:
         raise EvalRunError("The model or prompt version was deleted.")
     return RunSettings(
         strategy=run.strategy,
-        adapter=adapter_for(run.gold_set.language),
+        adapter=adapter_for(run.language),
         model=run.llm_model.to_spec() if run.llm_model else None,
         prompt=run.prompt_version.to_spec() if run.prompt_version else None,
         judge=run.judge_model.to_spec(),
@@ -346,8 +348,10 @@ def run_eval(run: EvalRun) -> None:
     """Evaluate every approved example of the run's split and record the summary.
 
     Raises:
-        EvalRunError: The run's model, prompt or judge no longer exists.
+        EvalRunError: The run's gold set, model, prompt or judge no longer exists.
     """
+    if run.gold_set is None:
+        raise EvalRunError("The gold set was deleted.")
     examples = approved_examples(run.gold_set, run.split)
     run.gold_set_hash = content_hash(run.gold_set)
     run.examples_total = len(examples)

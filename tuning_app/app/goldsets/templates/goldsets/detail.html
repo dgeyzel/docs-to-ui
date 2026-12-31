@@ -19,7 +19,6 @@
         </div>
         {% if examples %}
         <form method="post" action="{{ url('goldsets:detail', id=gold_set.id) }}">
-            <input type="hidden" name="form" value="split">
             <div class="table-scroll">
                 <table class="data-table">
                     <thead>
@@ -57,7 +56,8 @@
                         <option value="test">test</option>
                     </select>
                 </div>
-                <div><button type="submit" class="button button-secondary">Assign split</button></div>
+                <div><button type="submit" name="form" value="split" class="button button-secondary">Assign split</button></div>
+                <div><button type="submit" name="form" value="delete_examples" class="button button-secondary" data-confirm="Delete the selected examples and their history? This can't be undone.">Delete selected</button></div>
             </div>
         </form>
         {% else %}
@@ -145,5 +145,12 @@
         <p class="empty-state">No finished {{ gold_set.language }} generations.</p>
         {% endif %}
     </section>
+
+    <form class="card settings-form" method="post" action="{{ url('goldsets:detail', id=gold_set.id) }}" aria-labelledby="delete-heading">
+        <h2 class="card-title" id="delete-heading">Delete this gold set</h2>
+        <input type="hidden" name="form" value="delete_set">
+        <p class="hint">Deletes the set, its {{ examples|length }} example{% if examples|length != 1 %}s{% endif %} and their history. Finished eval and optimization runs that used it are kept.</p>
+        <div><button type="submit" class="button button-secondary" data-confirm="Delete {{ gold_set.name }} and all its examples? This can't be undone.">Delete gold set</button></div>
+    </form>
 </main>
 {% endblock %}

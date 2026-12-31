@@ -213,6 +213,22 @@ def test_failed_generation_page_reports_the_input_error() -> None:
     assert error.generation.error.line == 6
 
 
+def test_cancelled_generation_page_is_a_final_answer() -> None:
+    resource = created(submit_file("petstore.yaml", PETSTORE))
+    Client().post(f"/generations/{resource.id}/cancel")
+
+    # Waiting would block for the whole time if cancelled weren't final.
+    response = Client().get(f"{API}/generations/{resource.id}/page?wait=30")
+
+    assert response.status_code == 422
+    error = api_error(response).error
+    assert error.code == "generation_cancelled"
+    assert error.generation is not None
+    assert error.generation.status == "cancelled"
+    listed = Client().get(f"{API}/generations?status=cancelled").json()
+    assert [g["id"] for g in listed["generations"]] == [resource.id]
+
+
 def test_wait_returns_at_once_when_the_generation_has_finished() -> None:
     resource = succeeded_generation()
 

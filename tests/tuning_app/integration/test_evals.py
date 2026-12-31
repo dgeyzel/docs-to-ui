@@ -135,7 +135,7 @@ def test_a_failing_example_scores_zero_without_stopping_the_run(
     gold_set: GoldSet, judge: ModelConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    claude = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    claude = ModelConfig.query.get(name="Claude Sonnet 5.6")
     run = start(gold_set, judge, model=str(claude.id))
 
     run_queued()
@@ -154,7 +154,7 @@ def test_a_failing_judge_leaves_the_judged_metrics_at_zero(
     gold_set: GoldSet, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    claude = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    claude = ModelConfig.query.get(name="Claude Sonnet 5.6")
     run = start(gold_set, claude)
 
     run_queued()
@@ -426,7 +426,58 @@ def test_the_dashboard_shows_active_choices_latest_scores_and_recent_runs(
     html = Client().get("/tuning").content.decode()
 
     assert "Fake" in html
-    assert "Claude Sonnet 4.5" in html
+    assert "Claude Sonnet 5.6" in html
     assert "openapi/llm/baseline" in html
     assert "Latest scores by language" in html
     assert f'href="/tuning/evals/{run.id}"' in html
+
+
+def test_finished_runs_outlive_their_gold_set(
+    gold_set: GoldSet, judge: ModelConfig
+) -> None:
+    for _ in range(2):
+        start(gold_set, judge)
+        run_queued()
+    first, second = EvalRun.query.order_by("id")
+    assert first.prompt_version is not None
+
+    response = Client().post(
+        f"/tuning/goldsets/{gold_set.id}", data={"form": "delete_set"}
+    )
+
+    assert response.status_code == 302
+    # The prompt page lists a version's runs only while it can be promoted.
+    PromptVersion.query.filter(id=first.prompt_version.id).update(status="candidate")
+    run = EvalRun.query.get(first.id)
+    assert run.gold_set is None
+    assert (run.gold_set_name, run.language) == ("Pets", "openapi")
+    assert run.summary == first.summary
+    result = EvalResult.query.filter(run=run).first()
+    assert result is not None
+    pages = [
+        "/tuning",
+        "/tuning/evals",
+        f"/tuning/evals/{run.id}",
+        f"/tuning/evals/compare?runs={first.id}&runs={second.id}",
+        f"/tuning/prompts/{first.prompt_version.id}",
+    ]
+    for page in pages:
+        response = Client().get(page)
+        assert response.status_code == 200, page
+        assert "Pets" in response.content.decode(), page
+    result_page = Client().get(f"/tuning/evals/{run.id}/results/{result.id}")
+    assert result_page.status_code == 200
+
+
+def test_a_gold_set_in_use_by_an_unfinished_run_is_not_deleted(
+    gold_set: GoldSet, judge: ModelConfig
+) -> None:
+    run = start(gold_set, judge)
+
+    response = Client().post(
+        f"/tuning/goldsets/{gold_set.id}", data={"form": "delete_set"}
+    )
+
+    assert response.status_code == 422
+    assert f"Eval run #{run.id} is still using this set." in response.content.decode()
+    assert GoldSet.query.filter(id=gold_set.id).exists()

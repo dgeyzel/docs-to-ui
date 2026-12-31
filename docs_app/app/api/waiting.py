@@ -8,11 +8,15 @@ from plain.http import BadRequestError400
 from plain.runtime import settings
 
 POLL_INTERVAL_S = 0.5
-FINISHED_STATUSES = (GenerationStatus.SUCCEEDED.value, GenerationStatus.FAILED.value)
+FINISHED_STATUSES = (
+    GenerationStatus.SUCCEEDED.value,
+    GenerationStatus.FAILED.value,
+    GenerationStatus.CANCELLED.value,
+)
 
 
 def is_finished(generation: Generation) -> bool:
-    """Whether the generation has succeeded or failed."""
+    """Whether the generation has succeeded, failed or been cancelled."""
     return generation.status in FINISHED_STATUSES
 
 

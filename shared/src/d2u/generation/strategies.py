@@ -10,6 +10,7 @@ Plain-free: both apps call these functions, so evals run the production path.
 
 import contextvars
 import logging
+import threading
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -27,6 +28,7 @@ from d2u.generation.convert import (
 )
 from d2u.generation.docpage import build_unenriched_docpage, fallback_overview
 from d2u.generation.exceptions import (
+    GenerationCancelledError,
     GenerationFailedError,
     GenerationTimeoutError,
     OutputValidationError,
@@ -49,17 +51,31 @@ tracer = trace.get_tracer(__name__)
 MAX_FAILED_BATCH_RATIO = 0.10
 HYBRID_BATCH_TOKEN_BUDGET = 60000
 HYBRID_BATCH_MAX_OPERATIONS = 25
+# How often a running generation checks whether it was cancelled.
+CANCEL_POLL_S = 1.0
 
 Progress = Callable[[int, int], None]
 StageCallback = Callable[[str], None]
+IsCancelled = Callable[[], bool]
+
+
+def never_cancelled() -> bool:
+    """The default `is_cancelled`, for callers that don't offer cancelling."""
+    return False
 
 
 @dataclass(frozen=True, slots=True)
 class GenerationConfig:
-    """Concurrency, the soft deadline (a `time.monotonic()` value) and test fixtures."""
+    """How to run a strategy.
+
+    `deadline` is a soft limit, as a `time.monotonic()` value. `is_cancelled`
+    is only called on the thread that runs the strategy, so it may use the
+    database. `fake` holds test fixtures.
+    """
 
     max_concurrency: int = 4
     deadline: float | None = None
+    is_cancelled: IsCancelled = never_cancelled
     fake: FakeResponses | None = None
 
 
@@ -91,6 +107,16 @@ def check_deadline(deadline: float | None) -> None:
         raise GenerationTimeoutError("The generation took longer than its time limit.")
 
 
+def check_cancelled(is_cancelled: IsCancelled) -> None:
+    """Raise if the generation was cancelled.
+
+    Raises:
+        GenerationCancelledError: It was.
+    """
+    if is_cancelled():
+        raise GenerationCancelledError("The generation was cancelled.")
+
+
 def _in_current_context[T, R](
     task: Callable[[int, T], R], index: int, item: T
 ) -> Callable[[], R]:
@@ -109,6 +135,8 @@ def run_all[T, R](
     max_concurrency: int,
     deadline: float | None,
     on_progress: Progress,
+    stop: threading.Event,
+    is_cancelled: IsCancelled = never_cancelled,
 ) -> list[R]:
     """Run `task` on every item with at most `max_concurrency` in flight.
 
@@ -116,6 +144,14 @@ def run_all[T, R](
     deadline hasn't passed. If a task raises, nothing new starts and the
     exception propagates. Each task runs in a copy of the caller's context
     so trace context reaches its spans.
+
+    Cancelling is noticed while tasks are in flight. A task that has started
+    can't be interrupted, so its result is dropped. `stop` is set when this
+    returns or raises, which tells such a task not to start more work.
+
+    Raises:
+        GenerationCancelledError: `is_cancelled` returned true.
+        GenerationTimeoutError: The deadline passed between items.
     """
     limit = max(1, max_concurrency)
     results: dict[int, R] = {}
@@ -129,16 +165,22 @@ def run_all[T, R](
                 if entry is None:
                     break
                 check_deadline(deadline)
+                check_cancelled(is_cancelled)
                 index, item = entry
                 in_flight[pool.submit(_in_current_context(task, index, item))] = index
             if not in_flight:
                 break
-            done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+            done, _ = wait(
+                in_flight, timeout=CANCEL_POLL_S, return_when=FIRST_COMPLETED
+            )
+            if not done:
+                check_cancelled(is_cancelled)
             for future in done:
                 index = in_flight.pop(future)
                 results[index] = future.result()
                 on_progress(len(results), len(items))
     finally:
+        stop.set()
         pool.shutdown(wait=False, cancel_futures=True)
     return [results[index] for index in range(len(items))]
 
@@ -176,6 +218,7 @@ def generate_llm(
         ProviderError, OutputValidationError, LLMConfigurationError: A call
             failed, or expected operations are missing.
         GenerationTimeoutError: The deadline passed between calls.
+        GenerationCancelledError: `config.is_cancelled` returned true.
     """
     line_counts = {path: text.count("\n") + 1 for path, text in source_files.items()}
     budget = source_budget(
@@ -184,6 +227,7 @@ def generate_llm(
     parts = split_files(source_files, budget=budget)
     on_stage("generate")
     on_progress(0, len(parts))
+    stop = threading.Event()
 
     def find_problem(page: GeneratedPage) -> str | None:
         return completeness_problem(expected, page.operations)
@@ -199,6 +243,7 @@ def generate_llm(
                 response_model=GeneratedPage,
                 fake=config.fake,
                 find_problem=find_problem if len(parts) == 1 else None,
+                stop=stop,
             )
             return result.value, result.usage
 
@@ -208,6 +253,8 @@ def generate_llm(
         max_concurrency=config.max_concurrency,
         deadline=config.deadline,
         on_progress=on_progress,
+        stop=stop,
+        is_cancelled=config.is_cancelled,
     )
     usage = sum((part_usage for _, part_usage in outcomes), Usage())
     pages = [page for page, _ in outcomes]
@@ -220,6 +267,7 @@ def generate_llm(
         if problem is not None:
             raise OutputValidationError(problem)
         check_deadline(config.deadline)
+        check_cancelled(config.is_cancelled)
         on_stage("overview")
         with tracer.start_as_current_span("overview"):
             overview = complete_structured(
@@ -287,6 +335,7 @@ def generate_hybrid(
     Raises:
         GenerationFailedError: More than 10% of batches failed.
         GenerationTimeoutError: The deadline passed between batches.
+        GenerationCancelledError: `config.is_cancelled` returned true.
         LLMConfigurationError: The model is misconfigured.
     """
     batches = build_batches(
@@ -297,6 +346,7 @@ def generate_hybrid(
     )
     on_stage("enrich")
     on_progress(0, len(batches))
+    stop = threading.Event()
 
     def enrich(index: int, batch: Batch) -> _BatchOutcome:
         with tracer.start_as_current_span(
@@ -317,6 +367,7 @@ def generate_hybrid(
                     ),
                     response_model=GeneratedDocs,
                     fake=config.fake,
+                    stop=stop,
                 )
             except ProviderError as exc:
                 logger.warning("Batch %s failed at the provider", index, exc_info=True)
@@ -338,6 +389,8 @@ def generate_hybrid(
         max_concurrency=config.max_concurrency,
         deadline=config.deadline,
         on_progress=on_progress,
+        stop=stop,
+        is_cancelled=config.is_cancelled,
     )
     usage = sum((outcome.usage for outcome in outcomes), Usage())
     failed = [outcome for outcome in outcomes if outcome.failed]
@@ -347,6 +400,7 @@ def generate_hybrid(
             provider=any(outcome.provider_error for outcome in failed),
         )
     check_deadline(config.deadline)
+    check_cancelled(config.is_cancelled)
 
     docs = [entry for outcome in outcomes for entry in outcome.docs]
     fallback = fallback_overview(

@@ -110,7 +110,8 @@ Models and prompt versions are managed in the Tuning app (see [Models and prompt
 - Three strategies: **`llm`** (the default: the model reads the source and writes the whole page), **`hybrid`** (a parser extracts the structure and the model writes the descriptions) and **`parser`** (no model, used as an eval baseline). The Docs app offers `hybrid` only when `PLAIN_GENERATIONS_ENABLE_HYBRID` is on
 - Invalid input fails with an error that names the file and line, for example `src/acme/client.py:12`
 - **Retry** and **Regenerate** start a fresh generation from the stored input
-- A history of recent generations with their status
+- A paged history of every generation, with its number, status and prompt version
+- Cancelling a generation that is waiting or running
 
 ### The doc page
 
@@ -153,7 +154,7 @@ Models and prompt versions are managed in the Tuning app (see [Models and prompt
 
 - A shared registry of models (any LiteLLM model string, with its call parameters and the name of the environment variable holding its key) and prompt versions (instructions plus few-shot examples)
 - The Docs app always uses the active model and the active prompt version for the input's language; both are chosen in the Tuning app, and the generation page records which were used, with tokens and cost
-- Seeded defaults: Gemini 3.8 Flash as the generation model, Claude Sonnet 4.5 as the default judge, and a `baseline` prompt for each language and strategy
+- Seeded defaults: Gemini 3.8 Flash as the generation model, Claude Sonnet 5.6 as the default judge, and a `baseline` prompt for each language and strategy
 
 ### Evaluation and tuning (Tuning app)
 
@@ -279,7 +280,7 @@ Models, prompt versions and the active choices live in the shared database (the 
 | Seeded entry | Value |
 | --- | --- |
 | Active generation model | `Gemini 3.8 Flash` (`gemini/gemini-3.8-flash`, key in `GEMINI_API_KEY`, `reasoning_effort: medium`) |
-| Default judge | `Claude Sonnet 4.5` (`anthropic/claude-sonnet-4-5`, key in `ANTHROPIC_API_KEY`) |
+| Default judge | `Claude Sonnet 5.6` (`anthropic/claude-sonnet-5-6`, key in `ANTHROPIC_API_KEY`) |
 | Active prompts | `baseline` for OpenAPI and Python, for both the `llm` and `hybrid` strategies, from `shared/src/d2u/prompts/` |
 
 On the **Models** page (`https://localhost:8444/tuning/models`) you can add and edit models, run **Test connection** (a minimal structured-output call, run by the Tuning app's worker, showing latency or the error) and **Activate for the Docs app**. The form offers only the call parameters LiteLLM reports as supported for the model string. The default judge is chosen on the **Settings** page among models enabled for judging.

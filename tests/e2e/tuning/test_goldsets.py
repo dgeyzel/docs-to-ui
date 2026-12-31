@@ -55,3 +55,28 @@ def test_an_example_is_seeded_from_the_fake_model(
     expect(page.locator(".history-list")).to_contain_text(
         "Filled in by Fake", timeout=WORKER_TIMEOUT_MS
     )
+
+
+def test_deleting_asks_first(tuning_browser) -> None:
+    page = tuning_browser.new_page()
+    page.goto("/tuning/goldsets")
+    page.get_by_label("Name").fill("Doomed")
+    page.get_by_role("button", name="Create gold set").click()
+    page.get_by_role("link", name="Add example").click()
+    page.get_by_label("Or paste source").fill(PETSTORE)
+    page.get_by_role("button", name="Create example").click()
+    page.get_by_role("link", name="Doomed").click()
+
+    page.get_by_role("checkbox").check()
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.get_by_role("button", name="Delete selected").click()
+    expect(page.get_by_role("checkbox")).to_be_checked()
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Delete selected").click()
+    expect(page.get_by_text("No examples yet.")).to_be_visible()
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Delete gold set").click()
+    expect(page.get_by_role("status")).to_have_text("Deleted.")
+    expect(page.get_by_role("link", name="Doomed")).to_have_count(0)

@@ -42,7 +42,7 @@
             <li>
                 <a href="{{ url('evals:detail', id=run.id) }}">#{{ run.id }}</a>
                 {{ run.strategy }}{% if run.model_name %} · {{ run.model_name }}{% endif %}{% if run.prompt_label %} · <span class="mono-text">{{ run.prompt_label }}</span>{% endif %}
-                · {{ run.gold_set.name }} {{ run.split }} · metrics v{{ run.metric_version.version }}
+                · {{ run.gold_set_name }} {{ run.split }} · metrics v{{ run.metric_version.version }}
                 {% if loop.first %}<span class="role-badge">baseline</span>{% endif %}
             </li>
             {% endfor %}

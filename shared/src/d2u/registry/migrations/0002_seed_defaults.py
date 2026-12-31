@@ -23,11 +23,11 @@ def seed(models: Any, schema_editor: Any) -> None:
         notes="Seeded default generation model.",
     )
     claude = model_config.query.create(
-        name="Claude Sonnet 4.5",
-        litellm_model="anthropic/claude-sonnet-4-5",
+        name="Claude Sonnet 5.6",
+        litellm_model="anthropic/claude-sonnet-5-6",
         api_key_env="ANTHROPIC_API_KEY",
-        params={"max_tokens": 32000},
-        max_input_tokens=200000,
+        params={"max_tokens": 64000},
+        max_input_tokens=1000000,
         enabled_for_generation=True,
         enabled_for_judging=True,
         notes="Seeded default judge: a different provider from the generation model.",

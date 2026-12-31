@@ -31,6 +31,19 @@
         {% endif %}
     </section>
 
+    <form class="card settings-form" method="post" action="{{ url('prompts:detail', id=prompt.id) }}" aria-labelledby="rename-heading">
+        <h2 class="card-title" id="rename-heading">Rename</h2>
+        <input type="hidden" name="form" value="rename">
+        <div class="filter-row">
+            <div class="form-group">
+                <label class="form-label" for="rename-version">Label</label>
+                <input class="file-input mono-text" id="rename-version" name="version" value="{{ prompt.version }}" maxlength="64" required>
+            </div>
+            <div><button type="submit" class="button button-secondary">Rename</button></div>
+        </div>
+        <p class="hint">Lowercase letters, digits, dots, dashes and underscores. Generations and eval runs that used this version show the new label; traces keep the old one.</p>
+    </form>
+
     {% if prompt.status != "active" %}
     <form class="card settings-form" method="post" action="{{ url('prompts:detail', id=prompt.id) }}" aria-labelledby="promote-heading">
         <h2 class="card-title" id="promote-heading">Promote</h2>
@@ -40,7 +53,7 @@
             <label class="form-label" for="promote-run">Eval run that justifies it</label>
             <select class="select" id="promote-run" name="eval_run">
                 <option value="">None</option>
-                {% for run in eval_runs %}<option value="{{ run.id }}">#{{ run.id }} {{ run.gold_set.name }} {{ run.split }} · total {{ "%.3f"|format(run.summary.total.total.mean) }}</option>{% endfor %}
+                {% for run in eval_runs %}<option value="{{ run.id }}">#{{ run.id }} {{ run.gold_set_name }} {{ run.split }} · total {{ "%.3f"|format(run.summary.total.total.mean) }}</option>{% endfor %}
             </select>
             <span class="hint">Its dev-set means are copied onto the version.</span>
         </div>

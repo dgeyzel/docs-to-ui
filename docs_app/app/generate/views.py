@@ -9,6 +9,7 @@ from d2u.telemetry.api import trace_url
 from d2u.telemetry.config import selection_summary
 from d2u.traces.queries import generation_trace_totals
 from plain.http import NotFoundError404, RedirectResponse, Response
+from plain.paginator import Paginator
 from plain.runtime import settings
 from plain.templates import Template
 from plain.templates.views import FormView, TemplateView
@@ -19,7 +20,12 @@ from app.generate.export import export_filename, render_export_html
 from app.generate.feedback import is_known_operation, submit_feedback
 from app.generate.forms import FeedbackForm, SourceForm, format_megabytes
 from app.generate.lookups import get_generation_or_404, succeeded_page_or_404
-from app.generate.pipeline import create_generation, enqueue_generation, regenerate
+from app.generate.pipeline import (
+    cancel_generation,
+    create_generation,
+    enqueue_generation,
+    regenerate,
+)
 from app.generate.presentation import (
     build_error_view,
     build_page_view,
@@ -28,7 +34,7 @@ from app.generate.presentation import (
     wall_time_label,
 )
 
-RECENT_GENERATIONS_LIMIT = 20
+GENERATIONS_PER_PAGE = 20
 # HTMX stops polling when a response has this status.
 HTMX_STOP_POLLING = 286
 
@@ -53,8 +59,12 @@ class HomeView(FormView[SourceForm]):
 
     def get_template_context(self) -> dict[str, Any]:
         context = super().get_template_context()
-        context["generations"] = list(
-            Generation.query.order_by("-created_at")[:RECENT_GENERATIONS_LIMIT]
+        # The stored input and page can be large, and the table shows neither.
+        generations = Generation.query.defer("input_blob", "doc_json").order_by(
+            "-created_at", "-id"
+        )
+        context["generations"] = Paginator(generations, GENERATIONS_PER_PAGE).get_page(
+            self.request.query_params.get("page", 1)
         )
         context["max_input_label"] = format_megabytes(
             settings.GENERATIONS_MAX_INPUT_BYTES
@@ -106,7 +116,10 @@ class GenerationStatusView(View):
 
     def get(self) -> Response:
         generation = get_generation_or_404(self.url_kwargs)
-        if generation.status == GenerationStatus.SUCCEEDED:
+        if generation.status in (
+            GenerationStatus.SUCCEEDED,
+            GenerationStatus.CANCELLED,
+        ):
             return Response(headers={"HX-Redirect": _detail_url(generation)})
         if generation.status == GenerationStatus.FAILED:
             html = Template("generations/error_fragment.html").render(
@@ -123,6 +136,18 @@ class GenerationStatusView(View):
             {"generation": generation, "status": build_status_view(generation)}
         )
         return Response(html)
+
+
+class CancelView(View):
+    """Cancel a pending or running generation, then return to it.
+
+    One that finished in the meantime is left as it is.
+    """
+
+    def post(self) -> Response:
+        generation = get_generation_or_404(self.url_kwargs)
+        cancel_generation(generation.id)
+        return RedirectResponse(_detail_url(generation), status_code=302)
 
 
 class RegenerateView(View):

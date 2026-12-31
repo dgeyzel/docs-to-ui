@@ -10,7 +10,7 @@
     <section class="card" aria-labelledby="run-heading">
         <h1 class="card-title" id="run-heading">Eval run #{{ run.id }}</h1>
         <p class="meta-text">
-            <a href="{{ url('goldsets:detail', id=run.gold_set.id) }}">{{ run.gold_set.name }}</a> · {{ run.split }}
+            {% if run.gold_set %}<a href="{{ url('goldsets:detail', id=run.gold_set.id) }}">{{ run.gold_set_name }}</a>{% else %}{{ run.gold_set_name }} (deleted){% endif %} · {{ run.split }}
             · {{ run.strategy }}{% if run.model_name %} · {{ run.model_name }}{% endif %}{% if run.prompt_label %} · <span class="mono-text">{{ run.prompt_label }}</span>{% endif %}
             · judge {{ run.judge_name }} · metrics v{{ run.metric_version.version }}
             {% if run.gold_set_hash %}· gold hash <span class="mono-text" title="{{ run.gold_set_hash }}">{{ run.gold_set_hash[:12] }}</span>{% endif %}

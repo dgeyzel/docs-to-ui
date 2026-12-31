@@ -232,6 +232,7 @@ The v6 OpenAPI and Python adapters, the adapter registry and the adapter contrac
 - It claims the generation with a single `pending → running` update, so it's idempotent.
 - It runs stage spans.
 - It checks the soft timeout between calls.
+- **Cancelling.** A pending or running generation can be cancelled from its page, which sets the status to `cancelled` at once. A pending one never starts. A running one is noticed within about a second, even while a model call is in flight; no further calls are made and the worker moves on. A call already in flight can't be recalled, so the provider may still bill it; its answer is dropped and its usage isn't recorded on the generation. `cancelled` is final: a late result or a lost worker never changes it.
 - `on_aborted` records `worker_lost`.
 - Failures map to `input_error`, `validation_error`, `provider_error`, `timeout` and `worker_lost`, plus `internal_error`, which v7 adds for unexpected exceptions.
 
@@ -240,7 +241,7 @@ The v6 OpenAPI and Python adapters, the adapter registry and the adapter contrac
 | Field | Meaning |
 |---|---|
 | `name` | Display name, unique |
-| `litellm_model` | LiteLLM model string, e.g. `gemini/gemini-3.8-flash` or `anthropic/claude-sonnet-4-5` |
+| `litellm_model` | LiteLLM model string, e.g. `gemini/gemini-3.8-flash` or `anthropic/claude-sonnet-5-6` |
 | `api_key_env` | Name of the environment variable holding the key (e.g. `GEMINI_API_KEY`). The key itself is never stored (D17). |
 | `api_base` | Optional base URL (for proxies or local models) |
 | `params` | JSON object of call parameters, e.g. `{"reasoning_effort": "medium", "max_tokens": 32000}` |
@@ -248,13 +249,13 @@ The v6 OpenAPI and Python adapters, the adapter registry and the adapter contrac
 | `enabled_for_generation`, `enabled_for_judging` | Which roles may use the model |
 | `notes` | Free text |
 
-- **Adding a model** is a form in the Tuning app. It offers only the parameters LiteLLM reports as supported for that model (`litellm.get_supported_openai_params`). Gemini 3 models never offer `temperature`, `top_p` or `top_k`.
+- **Adding a model** is a form in the Tuning app. It offers only the parameters LiteLLM reports as supported for that model (`litellm.get_supported_openai_params`). Models that refuse `temperature`, `top_p` and `top_k` never offer them: Gemini 3, and those LiteLLM marks as such (for example Claude Sonnet 5.6).
 - **Test connection** makes a minimal structured-output call and shows the result, latency and any error.
 - **Activate for the Docs app** sets the active generation model (stored in `RuntimeSettings`). Only the Tuning app can change it.
 - The fake model (`litellm_model = "fake"`) answers from fixture files, and is used only by tests.
 - A seed migration adds two models:
   - `Gemini 3.8 Flash` (`gemini/gemini-3.8-flash`, reading `GEMINI_API_KEY`), the active generation model;
-  - `Claude Sonnet` (`anthropic/claude-sonnet-4-5`, reading `ANTHROPIC_API_KEY`), the default judge.
+  - `Claude Sonnet 5.6` (`anthropic/claude-sonnet-5-6`, reading `ANTHROPIC_API_KEY`), the default judge.
   Both entries can be edited in the UI; the model strings are checked with **Test connection** when first used.
 - Costs are reported per generation and per run. There are no spending caps.
 
@@ -274,6 +275,7 @@ The v6 OpenAPI and Python adapters, the adapter registry and the adapter contrac
 
 - `baseline` versions are seeded from files in `d2u/prompts/`.
 - The Tuning app can create a version by hand (editing instructions and examples in the UI), by optimization (§9.4), or by importing a JSON file.
+- **Rename** gives any version a new label, whatever its status (for example, a candidate called `opt-1`). The label must be unique for its language and strategy. The label copies on generations and eval runs change with it; recorded traces keep the old one. `source` is unchanged, so an optimized version still names its run.
 - **Promote** makes a version active. The previous active version becomes a candidate. Every promotion is recorded, so a promotion can be rolled back with one click.
 
 ## 9. Tuning App
@@ -288,8 +290,8 @@ All Tuning app routes live under `/tuning/` (for example `/tuning/evals/12`), an
 |---|---|
 | **Dashboard** | Active model and prompt versions, the latest eval scores per language, recent runs |
 | **Models** | Registry list, add, edit, test connection, activate for the Docs app, enable for judging |
-| **Prompts** | Versions per language and strategy, a diff between versions, edit a draft, promote, roll back |
-| **Gold sets** | Create, import, seed, edit, approve and split examples (§9.2) |
+| **Prompts** | Versions per language and strategy, a diff between versions, edit a draft, rename, promote, roll back |
+| **Gold sets** | Create, import, seed, edit, approve, split and delete examples; delete a set (§9.2) |
 | **Evals** | Configure and start eval runs; results, per-example detail and run comparison (§9.3) |
 | **Optimization** | Configure and start DSPy optimization runs; resulting candidates (§9.4) |
 | **Metrics** | Metric definitions and weights, editable, with history (§9.5) |
@@ -322,6 +324,7 @@ A **gold set** is a named collection of **gold examples** for one language.
 - A form editor for the expected page: operations, parameters, types, required flags, defaults, summaries, descriptions and examples. Every save is validated by Pydantic.
 - Review states, per-example history and bulk split assignment.
 - A gold set's content hash is recorded on every run that uses it.
+- **Deleting.** Examples can be deleted one at a time or in bulk, and a whole set with its examples; the UI asks first, and there is no undo. Finished runs are kept: an eval result has its own copy of the expected and generated pages, and a run has a copy of its set's name and language. Runs whose examples are gone can still be compared, but without the per-example table. A set can't be deleted while an unfinished eval or optimization run uses it.
 
 ### 9.3 Eval runs
 
@@ -360,7 +363,7 @@ An **optimization run** takes:
 | `MIPROv2` | auto level (light, medium or heavy), max bootstrapped and labeled demos, number of trials, minibatch size, seed |
 | `COPRO` | breadth (10), depth (3), initial temperature where the model supports it |
 
-The objective is the eval metric (§9.5) computed on each trial's page after the production conversion (IDs derived in code), so DSPy optimizes exactly what evals report. The task model also proposes instructions for MIPROv2 and COPRO. COPRO is offered only for models that accept a temperature. The candidate is labeled `opt-<run id>`. Trials skip the completeness check (§5), so a page missing operations gets a partial score that the optimizer can improve on; the candidate's eval run applies it.
+The objective is the eval metric (§9.5) computed on each trial's page after the production conversion (IDs derived in code), so DSPy optimizes exactly what evals report. The task model also proposes instructions for MIPROv2 and COPRO. COPRO is offered only for models that accept a temperature. The candidate is labeled `opt-<run id>`, and can be renamed (§8). Trials skip the completeness check (§5), so a page missing operations gets a partial score that the optimizer can improve on; the candidate's eval run applies it.
 
 `OptimizationRunJob`:
 1. wraps the base prompt's instructions and examples in a DSPy module whose signature mirrors `GeneratedPage`;
@@ -445,6 +448,8 @@ Unchanged from v6, except for where things live:
 - Each app keeps only its own page templates and app-specific elements.
 - `scripts/sync_design.py` now writes to `shared/src/d2u/ui/assets/css/tokens.css`.
 
+The Docs app's home page lists every generation, newest first, 20 to a page, with its number, status, input, language, prompt version and creation time.
+
 ### 12.1 JSON API (Docs app)
 
 The local package `app.api` serves a JSON API under `/api/v1/`, for scripts that generate pages without a browser. It reuses the UI's code: submissions are validated by the same `SourceForm` (so limits and errors are identical), generations are created and queued by the same pipeline functions, and pages come from the same stored `DocPage`.
@@ -454,14 +459,14 @@ The local package `app.api` serves a JSON API under `/api/v1/`, for scripts that
 | POST | `generations` | Start a generation. `multipart/form-data` with `file` or `text`, plus optional `language`, `entry` and `strategy` (the web form's fields), or `application/json` with `text`, `language` and `strategy`. Answers `202` with the generation and a `Location` header. |
 | GET | `generations` | Newest first. `status` filters, `limit` defaults to 20 (at most 100). |
 | GET | `generations/<id>` | The generation: status, stage, input metadata, model, prompt label, usage, timings, error, manifest and links. |
-| GET | `generations/<id>/page` | The `DocPage` JSON. `409 not_ready` while pending or running, `422 generation_failed` if it failed; both carry the generation. |
+| GET | `generations/<id>/page` | The `DocPage` JSON. `409 not_ready` while pending or running, `422 generation_failed` if it failed, `422 generation_cancelled` if it was cancelled in the UI; all carry the generation. |
 | GET | `generations/<id>/page.html` | The standalone HTML export (§12). |
 | POST | `generations/<id>/regenerate` | Start a new generation from the same input. `202`. |
 | POST | `generations/<id>/feedback` | JSON `{operation_id?, score: 1 or -1, comment?}`, recorded and mirrored exactly like the page's 👍 / 👎. `201`. |
 | GET | `openapi.json` | An OpenAPI 3.1 description of this API, built from the response models. |
 
 - **Waiting.** The two GETs on one generation accept `wait=<seconds>`: the request blocks until the generation finishes or the wait runs out, whichever is first, capped by `PLAIN_API_MAX_WAIT_S`. Without it they answer at once.
-- **Errors** share one envelope, `{"error": {"code", "message", "fields"?, "generation"?}}`, for validation (`400 invalid_input`), unknown ids (`404 not_found`), oversized bodies (`413`) and the two page states above.
+- **Errors** share one envelope, `{"error": {"code", "message", "fields"?, "generation"?}}`, for validation (`400 invalid_input`), unknown ids (`404 not_found`), oversized bodies (`413`) and the page states above.
 - **Contracts.** The response models live in `d2u.schemas.api`. The `DocPage` JSON is the same as the JSON export (D9), so a `DocPage` change is an API change; the path carries a version.
 - **Security.** No authentication (§2). Cross-site browser requests are refused by Plain's CSRF check, which `/api/` is not exempt from; scripts and `curl` send no browser headers and pass. No CORS headers are sent.
 - **Client.** `scripts/d2u_client.py` (standard library only) uploads a file or zip, waits, and writes the `DocPage` JSON and optionally the HTML export.
@@ -470,7 +475,7 @@ The local package `app.api` serves a JSON API under `/api/v1/`, for scripts that
 
 | Model | Package | Key fields |
 |---|---|---|
-| `Generation` | `d2u.generations` | v6 fields, plus `strategy`, `llm_model` (FK to `ModelConfig`), `prompt_version` (FK), `model` and `prompt_label` (the names at the time, kept if a registry entry changes), `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`. Drops `program_version`. |
+| `Generation` | `d2u.generations` | v6 fields, plus `strategy`, `llm_model` (FK to `ModelConfig`), `prompt_version` (FK), `model` and `prompt_label` (copies of the names, kept if a registry entry is changed or deleted; renaming a prompt version updates `prompt_label`), `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`. Drops `program_version`. |
 | `Feedback` | `d2u.generations` | unchanged |
 | `ModelConfig` | `d2u.registry` | §7 |
 | `ModelTest` | `tuning_app` (`app.models_ui`) | One Test connection run: the model, the model string at the time, status, latency, error |

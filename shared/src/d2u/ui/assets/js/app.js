@@ -1,4 +1,4 @@
-// App shell behavior: the theme toggle and the source form. Not included in
+// App shell behavior: the theme toggle, the source form and confirmations. Not included in
 // exported pages.
 (function () {
   "use strict";
@@ -41,9 +41,20 @@
     });
   }
 
+  function initConfirmations() {
+    // A submit button with data-confirm asks before its form is sent.
+    document.addEventListener("submit", function (event) {
+      const message = event.submitter && event.submitter.dataset.confirm;
+      if (message && !window.confirm(message)) {
+        event.preventDefault();
+      }
+    });
+  }
+
   function init() {
     initThemeToggle();
     initSourceForm();
+    initConfirmations();
   }
 
   if (document.readyState === "loading") {

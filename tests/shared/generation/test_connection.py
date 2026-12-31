@@ -80,7 +80,7 @@ def test_litellm_settings_include_the_key_base_and_params(
                 litellm_model="gemini/gemini-3.8-flash",
                 params={"temperature": 1},
             ),
-            "don't take sampling parameters",
+            "doesn't take sampling parameters",
         ),
         (
             ModelSpec(

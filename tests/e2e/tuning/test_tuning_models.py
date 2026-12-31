@@ -17,7 +17,7 @@ def test_a_model_is_added_with_offered_parameters_and_tested(
     page.wait_for_load_state()
 
     page.get_by_label("Name").fill("Claude E2E")
-    page.get_by_label("LiteLLM model").fill("anthropic/claude-sonnet-4-5")
+    page.get_by_label("LiteLLM model").fill("anthropic/claude-haiku-4-5")
     expect(page.get_by_label("Temperature")).to_be_visible()
     page.get_by_label("LiteLLM model").fill("gemini/gemini-3.8-flash")
     expect(page.get_by_label("Reasoning effort")).to_be_visible()

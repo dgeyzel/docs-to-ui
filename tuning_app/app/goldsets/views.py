@@ -22,6 +22,7 @@ from app.goldsets.forms import (
     GoldSetForm,
     GoldSetImportForm,
     ReviewForm,
+    SelectedExamplesForm,
     generation_model_choices,
     language_choices,
 )
@@ -36,6 +37,8 @@ from app.goldsets.services import (
     content_hash,
     correctable_feedback,
     create_example,
+    delete_examples,
+    delete_gold_set,
     describe_input_error,
     empty_page,
     generation_gaps,
@@ -62,6 +65,7 @@ MESSAGES = {
     "seeding": "A model is filling in the expected page.",
     "created": "Example created.",
     "moved": "Split updated.",
+    "deleted": "Deleted.",
 }
 EDITOR_KINDS = ("http", "function", "class", "method")
 EDITOR_LOCATIONS = ("path", "query", "header", "body", "arg", "kwarg")
@@ -130,6 +134,7 @@ class GoldSetListView(TemplateView):
         context["create_errors"] = []
         context["import_errors"] = []
         context["languages"] = language_choices()
+        context["message"] = _message(self)
         return context
 
     def post(self) -> Response:
@@ -217,9 +222,19 @@ class GoldSetDetailView(TemplateView):
             return self._import_generation(gold_set)
         if action == "import_feedback":
             return self._import_feedback(gold_set)
+        if action == "delete_set":
+            return self._delete_set(gold_set)
         ids = list(
             GoldExample.query.filter(gold_set=gold_set).values_list("id", flat=True)
         )
+        if action == "delete_examples":
+            selected = SelectedExamplesForm(request=self.request, example_ids=ids)
+            if not selected.is_valid():
+                return self.render(
+                    error="Select at least one example to delete.", status_code=422
+                )
+            delete_examples(gold_set, selected.selected_ids())
+            return _redirect(_set_url(gold_set), "deleted")
         form = BulkSplitForm(request=self.request, example_ids=ids)
         if not form.is_valid():
             return self.render(
@@ -227,6 +242,13 @@ class GoldSetDetailView(TemplateView):
             )
         assign_split(gold_set, form.selected_ids(), form.cleaned_data["split"])
         return _redirect(_set_url(gold_set), "moved")
+
+    def _delete_set(self, gold_set: GoldSet) -> Response:
+        try:
+            delete_gold_set(gold_set)
+        except GoldSetError as exc:
+            return self.render(error=str(exc), status_code=422)
+        return _redirect(reverse("goldsets:list"), "deleted")
 
     def _import_generation(self, gold_set: GoldSet) -> Response:
         raw_id = str(self.request.form_data.get("generation", ""))
@@ -342,6 +364,9 @@ class ExampleDetailView(TemplateView):
             return self._status(example, action)
         if action == "fill":
             return self._fill(example)
+        if action == "delete":
+            delete_examples(example.gold_set, [example.id])
+            return _redirect(_set_url(example.gold_set), "deleted")
         return self._editor(example)
 
     def _editor(self, example: GoldExample) -> Response:

@@ -22,7 +22,7 @@
                     <tr>
                         <td><a href="{{ url('optimization:detail', id=run.id) }}">#{{ run.id }}</a></td>
                         <td class="mono-text">{{ run.base_prompt }}</td>
-                        <td>{{ run.gold_set.name }}</td>
+                        <td>{{ run.gold_set_name }}</td>
                         <td>{{ labels[run.optimizer] }}</td>
                         <td>{{ run.task_model_name }}</td>
                         <td><StatusPill status={run.status} /></td>

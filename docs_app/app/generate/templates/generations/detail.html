@@ -21,6 +21,12 @@
         {% if generation.status in ("pending", "running") %}
         <StatusFragment generation={generation} status={status} />
         {% endif %}
+        {% if generation.status == "cancelled" %}
+        <p class="hint">This generation was cancelled, so it has no page.</p>
+        <form method="post" action="{{ url('generations:regenerate', id=generation.id) }}">
+            <button type="submit" class="button button-secondary">Regenerate</button>
+        </form>
+        {% endif %}
         {% if error %}
         <ErrorFragment
             title={error.title}

@@ -218,6 +218,47 @@ def assign_split(gold_set: GoldSet, example_ids: list[int], split: str) -> int:
     return changed
 
 
+def delete_examples(gold_set: GoldSet, example_ids: list[int]) -> int:
+    """Delete examples of the set, with their history. Returns how many.
+
+    Finished eval results keep their copies of the expected and generated
+    pages, but no longer link to an example.
+    """
+    examples = GoldExample.query.filter(gold_set=gold_set, id__in=example_ids)
+    count = examples.count()
+    examples.delete()
+    return count
+
+
+def delete_gold_set(gold_set: GoldSet) -> None:
+    """Delete a set with its examples. Finished runs that used it are kept.
+
+    Raises:
+        GoldSetError: An unfinished eval or optimization run is using the set.
+    """
+    # Imported here because both packages import this module.
+    from app.evals.models import EvalRun, RunStatus
+    from app.optimization.models import OptimizationRun, OptimizationStatus
+
+    eval_run = EvalRun.query.filter(
+        gold_set=gold_set,
+        status__in=[RunStatus.PENDING.value, RunStatus.RUNNING.value],
+    ).first()
+    if eval_run is not None:
+        raise GoldSetError(
+            f"Eval run #{eval_run.id} is still using this set. Delete it when the run has finished."
+        )
+    optimization_run = OptimizationRun.query.filter(
+        gold_set=gold_set,
+        status__in=[OptimizationStatus.PENDING.value, OptimizationStatus.RUNNING.value],
+    ).first()
+    if optimization_run is not None:
+        raise GoldSetError(
+            f"Optimization run #{optimization_run.id} is still using this set. Delete it when the run has finished."
+        )
+    gold_set.delete()
+
+
 def content_hash(gold_set: GoldSet) -> str:
     """A hash of the set's approved examples (input, expected page and split).
 
@@ -466,6 +507,9 @@ def run_model_seed(
             fake=fake if fake is not None else fake_responses(),
         ),
     )
+    if not GoldExample.query.filter(id=example.id).exists():
+        logger.info("Example %s was deleted while it was filled in", example.id)
+        return
     with transaction.atomic():
         example.expected = result.page.model_dump(mode="json")
         example.source = "model_seed"

@@ -9,7 +9,7 @@
         <h1 class="card-title" id="run-heading">Optimization run #{{ run.id }}</h1>
         <p class="meta-text">
             {{ optimizer_label }} · base <a class="mono-text" href="{{ url('prompts:detail', id=run.base_prompt.id) }}">{{ run.base_prompt }}</a>
-            · <a href="{{ url('goldsets:detail', id=run.gold_set.id) }}">{{ run.gold_set.name }}</a> ({{ run.train_examples or "?" }} train examples)
+            · {% if run.gold_set %}<a href="{{ url('goldsets:detail', id=run.gold_set.id) }}">{{ run.gold_set_name }}</a>{% else %}{{ run.gold_set_name }} (deleted){% endif %} ({{ run.train_examples or "?" }} train examples)
             · task {{ run.task_model_name }} · judge {{ run.judge_name }}
             {% if run.gold_set_hash %}· gold hash <span class="mono-text" title="{{ run.gold_set_hash }}">{{ run.gold_set_hash[:12] }}</span>{% endif %}
             {% if run.trace_id %}· <a href="{{ url('traces:detail', trace_id=run.trace_id) }}">Trace</a>{% endif %}

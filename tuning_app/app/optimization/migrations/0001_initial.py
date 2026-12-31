@@ -29,6 +29,10 @@ class Migration(migrations.Migration):
                     postgres.TextField(default="", max_length=64, required=False),
                 ),
                 (
+                    "gold_set_name",
+                    postgres.TextField(default="", max_length=100, required=False),
+                ),
+                (
                     "judge_name",
                     postgres.TextField(default="", max_length=100, required=False),
                 ),
@@ -105,8 +109,10 @@ class Migration(migrations.Migration):
                 (
                     "gold_set",
                     postgres.ForeignKeyField(
-                        on_delete=postgres.RESTRICT,
+                        allow_null=True,
+                        on_delete=postgres.SET_NULL,
                         related_query_name="optimization_runs",
+                        required=False,
                         to="goldsets.goldset",
                     ),
                 ),

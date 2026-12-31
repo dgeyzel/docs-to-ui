@@ -32,3 +32,7 @@ class GenerationFailedError(GenerationError):
 
 class GenerationTimeoutError(GenerationError):
     """The soft generation deadline passed."""
+
+
+class GenerationCancelledError(GenerationError):
+    """The generation was cancelled while it was running."""

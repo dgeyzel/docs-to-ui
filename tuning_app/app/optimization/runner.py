@@ -116,6 +116,7 @@ def create_run(
         language=base_prompt.language,
         base_prompt=base_prompt,
         gold_set=gold_set,
+        gold_set_name=gold_set.name,
         task_model=task_model,
         judge_model=judge_model,
         optimizer=optimizer.value,
@@ -176,10 +177,13 @@ def _judge(model: ModelConfig, fake: FakeResponses | None) -> Judge:
 def save_candidate(
     run: OptimizationRun, compiled: dspy.Module, files_by_source: dict
 ) -> PromptVersion:
-    """Store the optimized program as a candidate prompt version (once per run)."""
-    existing = PromptVersion.query.get_or_none(
-        language=run.language, strategy="llm", version=run.candidate_label
-    )
+    """Store the optimized program as a candidate prompt version (once per run).
+
+    An existing candidate is found by its source, because it may have been
+    renamed.
+    """
+    source = f"optimization:{run.id}"
+    existing = PromptVersion.query.get_or_none(source=source)
     if existing is not None:
         return existing
     spec = export_prompt(
@@ -195,7 +199,7 @@ def save_candidate(
         instructions=spec.instructions,
         examples=spec_examples(spec),
         status=PromptStatus.CANDIDATE.value,
-        source=f"optimization:{run.id}",
+        source=source,
     )
     candidate.create()
     return candidate
@@ -205,9 +209,11 @@ def run_optimization(run: OptimizationRun) -> None:
     """Search, export the candidate, and start its eval on the dev split.
 
     Raises:
-        OptimizationRunError: The task or judge model was deleted, or there
-            are no approved train examples.
+        OptimizationRunError: The gold set, task model or judge model was
+            deleted, or there are no approved train examples.
     """
+    if run.gold_set is None:
+        raise OptimizationRunError("The gold set was deleted.")
     if run.task_model is None or run.judge_model is None:
         raise OptimizationRunError("The task or judge model was deleted.")
     examples = approved_examples(run.gold_set, "train")

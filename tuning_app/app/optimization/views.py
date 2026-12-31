@@ -80,9 +80,9 @@ class OptimizationListView(TemplateView):
     def get_template_context(self) -> dict[str, Any]:
         context = super().get_template_context()
         context["runs"] = list(
-            OptimizationRun.query.join("gold_set", "base_prompt").order_by(
-                "-created_at"
-            )[:RUNS_LIMIT]
+            OptimizationRun.query.join("base_prompt").order_by("-created_at")[
+                :RUNS_LIMIT
+            ]
         )
         context["labels"] = {
             optimizer.value: label for optimizer, label in LABELS.items()

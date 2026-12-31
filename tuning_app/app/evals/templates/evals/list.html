@@ -36,7 +36,7 @@
                     <tr>
                         <td><input type="checkbox" name="runs" value="{{ run.id }}" aria-label="Compare run {{ run.id }}" {% if run.status != "succeeded" %}disabled{% endif %}></td>
                         <td><a href="{{ url('evals:detail', id=run.id) }}">#{{ run.id }}</a></td>
-                        <td>{{ run.gold_set.name }} · {{ run.split }}</td>
+                        <td>{{ run.gold_set_name }} · {{ run.split }}</td>
                         <td>{{ run.strategy }}</td>
                         <td>{{ run.model_name or "—" }}</td>
                         <td class="mono-text">{{ run.prompt_label or "—" }}</td>

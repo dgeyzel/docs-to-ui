@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import psycopg
-from d2u.generation.client import Usage
 from d2u.generation.completeness import expected_operations
 from d2u.generation.exceptions import (
+    GenerationCancelledError,
     GenerationFailedError,
     GenerationTimeoutError,
     LLMConfigurationError,
@@ -48,6 +48,7 @@ from d2u.telemetry.api import (
     stage_span,
     tag_current_span,
 )
+from plain.postgres.otel import suppress_db_tracing
 from plain.runtime import settings
 
 logger = logging.getLogger(__name__)
@@ -156,6 +157,36 @@ def mark_failed(generation_id: int, *, code: ErrorCode, detail: dict) -> None:
     logger.info("Generation %s failed with %s", generation_id, code.value)
 
 
+def cancel_generation(generation_id: int) -> bool:
+    """Cancel a generation that hasn't finished yet.
+
+    A pending one never starts. A running one is stopped by its worker, which
+    checks `is_cancelled`; a model call that is already in flight still
+    completes at the provider, and its answer is dropped.
+
+    Returns:
+        Whether it was cancelled; False if it had already finished.
+    """
+    cancelled = Generation.query.filter(
+        id=generation_id,
+        status__in=[GenerationStatus.PENDING.value, GenerationStatus.RUNNING.value],
+    ).update(
+        status=GenerationStatus.CANCELLED.value,
+        finished_at=datetime.now(UTC),
+    )
+    if cancelled:
+        logger.info("Generation %s was cancelled", generation_id)
+    return bool(cancelled)
+
+
+def is_cancelled(generation_id: int) -> bool:
+    """Whether the generation has been cancelled. Polled, so it isn't traced."""
+    with suppress_db_tracing():
+        return Generation.query.filter(
+            id=generation_id, status=GenerationStatus.CANCELLED.value
+        ).exists()
+
+
 def run_claimed_generation(generation: Generation) -> None:
     """Run a claimed generation inside a span that continues its request's trace."""
     parent = None
@@ -186,6 +217,7 @@ def run_generation(generation: Generation) -> None:
     config = GenerationConfig(
         max_concurrency=settings.GENERATIONS_MAX_CONCURRENCY,
         deadline=time.monotonic() + settings.GENERATIONS_TIMEOUT_S,
+        is_cancelled=lambda: is_cancelled(generation.id),
         fake=fake_responses(),
     )
     try:
@@ -200,6 +232,9 @@ def run_generation(generation: Generation) -> None:
         _fail(
             generation, ErrorCode.INPUT_ERROR, exc.message, path=exc.path, line=exc.line
         )
+        return
+    except GenerationCancelledError:
+        logger.info("Generation %s stopped after it was cancelled", generation.id)
         return
     except GenerationTimeoutError as exc:
         _fail(generation, ErrorCode.TIMEOUT, str(exc))
@@ -219,21 +254,24 @@ def run_generation(generation: Generation) -> None:
         _fail(generation, ErrorCode.PROVIDER_ERROR, str(exc))
         return
 
-    _record_usage(generation, result.usage)
-    generation.doc_json = result.page.model_dump(mode="json")
-    generation.status = GenerationStatus.SUCCEEDED.value
-    generation.finished_at = datetime.now(UTC)
-    generation.update(
-        fields=[
-            "doc_json",
-            "status",
-            "finished_at",
-            "input_tokens",
-            "output_tokens",
-            "cost_usd",
-            "latency_ms",
-        ]
+    # Only a running generation can succeed, so a late result never overwrites
+    # a cancellation.
+    saved = Generation.query.filter(
+        id=generation.id, status=GenerationStatus.RUNNING.value
+    ).update(
+        doc_json=result.page.model_dump(mode="json"),
+        status=GenerationStatus.SUCCEEDED.value,
+        finished_at=datetime.now(UTC),
+        input_tokens=result.usage.input_tokens,
+        output_tokens=result.usage.output_tokens,
+        cost_usd=result.usage.cost_usd,
+        latency_ms=result.usage.latency_ms,
     )
+    if saved == 0:
+        logger.info(
+            "Generation %s was no longer running; its page was dropped", generation.id
+        )
+        return
     logger.info(
         "Generation %s succeeded (%s of %s parts failed)",
         generation.id,
@@ -321,13 +359,6 @@ def _fail(
     if path is not None:
         detail |= {"path": path, "line": line}
     mark_failed(generation.id, code=code, detail=detail)
-
-
-def _record_usage(generation: Generation, usage: Usage) -> None:
-    generation.input_tokens = usage.input_tokens
-    generation.output_tokens = usage.output_tokens
-    generation.cost_usd = usage.cost_usd
-    generation.latency_ms = usage.latency_ms
 
 
 def build_bundle(

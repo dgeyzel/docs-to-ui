@@ -19,13 +19,20 @@ def test_gemini_3_models_are_never_offered_sampling_parameters() -> None:
     assert not {"temperature", "top_p", "top_k"} & set(offered)
 
 
+def test_claude_sonnet_5_6_is_not_offered_sampling_parameters() -> None:
+    offered = names("anthropic/claude-sonnet-5-6")
+
+    assert {"reasoning_effort", "max_tokens"} <= set(offered)
+    assert not {"temperature", "top_p", "top_k"} & set(offered)
+
+
 def test_older_gemini_models_are_offered_sampling_parameters() -> None:
     assert {"temperature", "top_p"} <= set(names("gemini/gemini-2.5-flash"))
 
 
 def test_only_parameters_litellm_supports_are_offered() -> None:
-    offered = names("anthropic/claude-sonnet-4-5")
-    supported = supported_by_litellm("anthropic/claude-sonnet-4-5")
+    offered = names("anthropic/claude-haiku-4-5")
+    supported = supported_by_litellm("anthropic/claude-haiku-4-5")
 
     assert supported is not None
     assert set(offered) <= supported

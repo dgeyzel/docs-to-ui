@@ -116,7 +116,7 @@ The files are listed in the order the test cases first use them.
 
 ## 5. Test Cases
 
-Each case lists its spec reference, severity, steps, and expected result, followed by a line for the result and notes. **Default settings** means the seeded registry (Gemini 3.8 Flash active, Claude Sonnet 4.5 as default judge, `baseline` prompts active), native tracing selected on the Settings page, and all other settings at their spec defaults. "Docs app" is `https://localhost:8443`; "Tuning app" is `https://localhost:8444/tuning`.
+Each case lists its spec reference, severity, steps, and expected result, followed by a line for the result and notes. **Default settings** means the seeded registry (Gemini 3.8 Flash active, Claude Sonnet 5.6 as default judge, `baseline` prompts active), native tracing selected on the Settings page, and all other settings at their spec defaults. "Docs app" is `https://localhost:8443`; "Tuning app" is `https://localhost:8444/tuning`.
 
 ### A. Setup and Configuration
 
@@ -374,7 +374,7 @@ Result: ___ Notes: ______________________
 **UAT-D07: Generation history and records** (§13) · Medium
 1. Open the history list and a finished generation.
 
-**Expected:** Every generation from this session appears. A generation's page shows its strategy, model, prompt version, tokens and cost.
+**Expected:** The table's first column is the generation's number, and it has a **Prompt** column. Every generation from this session appears; with more than 20, **Older** and **Newer** move between pages. A generation's page shows its strategy, model, prompt version, tokens and cost.
 
 Result: ___ Notes: ______________________
 
@@ -390,6 +390,14 @@ Result: ___ Notes: ______________________
 2. Generate `petstore-3.0.json` with the **Hybrid** strategy.
 
 **Expected:** The form offers the strategy; the page is built from the parser's structure with model-written descriptions, and records `hybrid`. Reset the setting afterwards.
+
+Result: ___ Notes: ______________________
+
+**UAT-D10: Cancel a generation** (§6.6) · High · *Makes a real model call*
+1. Submit `large-openapi.json`. While the status says it is running, click **Cancel**.
+2. Submit `petstore-3.0.json` straight away.
+
+**Expected:** Step 1 shows the page as **cancelled** at once, with a **Regenerate** button and no error; it stays cancelled when reloaded a few minutes later. In step 2 the new generation runs normally, without waiting for the cancelled one.
 
 Result: ___ Notes: ______________________
 
@@ -653,9 +661,9 @@ Result: ___ Notes: ______________________
 ### L. Models and Runtime Settings (Tuning app)
 
 **UAT-L01: Adding a model offers only supported parameters** (§7) · High
-1. On **Models**, click **Add model** and type `anthropic/claude-sonnet-4-5`, then change it to `gemini/gemini-3.8-flash`.
+1. On **Models**, click **Add model** and type `anthropic/claude-haiku-4-5`. Change it to `anthropic/claude-sonnet-5-6`, then to `gemini/gemini-3.8-flash`.
 
-**Expected:** The parameter inputs change with the model string. Gemini 3 offers **Reasoning effort** but never temperature, top p or top k. Saving stores the values typed and range-checked.
+**Expected:** The parameter inputs change with the model string. Haiku 4.5 offers **Temperature**. Sonnet 5.6 and Gemini 3 offer **Reasoning effort** but never temperature, top p or top k. Saving stores the values typed and range-checked.
 
 Result: ___ Notes: ______________________
 
@@ -667,7 +675,7 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-L03: Activate for the Docs app** (§6.5, §7) · Critical
-1. Activate Claude Sonnet 4.5 for the Docs app, then generate `petstore-3.0.json` in the Docs app.
+1. Activate Claude Sonnet 5.6 for the Docs app, then generate `petstore-3.0.json` in the Docs app.
 
 **Expected:** The Docs app's form shows the new model, and the generation records it. Activate Gemini again afterwards.
 
@@ -683,7 +691,7 @@ Result: ___ Notes: ______________________
 **UAT-L05: Default judge** (§9.1, spec D16) · Medium
 1. On **Settings**, set the default judge to the Docs app's active model.
 
-**Expected:** The page warns that evals of that model would grade themselves. Only models enabled for judging are offered. Restore Claude Sonnet 4.5 afterwards.
+**Expected:** The page warns that evals of that model would grade themselves. Only models enabled for judging are offered. Restore Claude Sonnet 5.6 afterwards.
 
 Result: ___ Notes: ______________________
 
@@ -721,6 +729,15 @@ Result: ___ Notes: ______________________
 1. Click **Download JSON** on `v2`. Change its `version` to `imported`, save it in the kit as `prompt-v2.json`, and import it.
 
 **Expected:** It imports as a draft with source `imported`. Importing a malformed file is refused with a message.
+
+Result: ___ Notes: ______________________
+
+**UAT-M06: Rename a version** (§8) · Medium
+1. On `v2`, under **Rename**, change the label to `precise` and click **Rename**.
+2. Open the Docs app's home page and find the generation from UAT-M03.
+3. Rename it back to `v2`.
+
+**Expected:** The version is called `precise` everywhere: on **Prompts**, in its eval runs, and in the Docs app's **Prompt** column. A label that is taken (`baseline`) or has capitals or spaces is refused with a message.
 
 Result: ___ Notes: ______________________
 
@@ -870,10 +887,20 @@ Result: ___ Notes: ______________________
 
 Result: ___ Notes: ______________________
 
+**UAT-N12: Delete examples and a set** (§9.2) · High
+1. On **Gold sets**, create a set named `UAT Delete` for OpenAPI and add `petstore-3.0.json` to it twice, seeded from the parser.
+2. On the set's page, tick one example, click **Delete selected**, and choose **Cancel** in the dialog. Then do it again and choose **OK**.
+3. Open the other example and click **Delete example**.
+4. Click **Delete gold set** and confirm.
+
+**Expected:** Cancelling deletes nothing. Each confirmed deletion says "Deleted.", and the set disappears from the list. "UAT OpenAPI" is untouched.
+
+Result: ___ Notes: ______________________
+
 ### P. Evals and Metrics (Tuning app)
 
 **UAT-P01: Run an eval** (§9.3, spec D13) · Critical
-1. Approve at least 3 dev examples in "UAT OpenAPI". Start an eval run: `llm`, Gemini 3.8 Flash, the active prompt, Claude Sonnet 4.5 as judge.
+1. Approve at least 3 dev examples in "UAT OpenAPI". Start an eval run: `llm`, Gemini 3.8 Flash, the active prompt, Claude Sonnet 5.6 as judge.
 
 **Expected:** The run shows progress and then a summary: the total and every metric with a 95% interval, component accuracy by component, tokens, generation and judge cost. It records the gold-set hash and metric version.
 
@@ -894,7 +921,7 @@ Result: ___ Notes: ______________________
 Result: ___ Notes: ______________________
 
 **UAT-P04: Failures don't stop a run** (§9.3) · High
-1. Unset `ANTHROPIC_API_KEY` in `tuning_app/.env`, restart the Tuning app, and run an eval with Claude Sonnet 4.5 as judge.
+1. Unset `ANTHROPIC_API_KEY` in `tuning_app/.env`, restart the Tuning app, and run an eval with Claude Sonnet 5.6 as judge.
 
 **Expected:** The run finishes. Each example shows a judge error, with faithfulness's judge half and prose quality at zero. Restore the key afterwards.
 
@@ -924,7 +951,7 @@ Result: ___ Notes: ______________________
 ### Q. Optimization (Tuning app)
 
 **UAT-Q01: Optimize, evaluate and promote** (§9.4, spec D13) · High
-1. Approve at least 3 train and 2 dev examples. Start an optimization run: base `openapi/llm/baseline`, BootstrapFewShot with defaults, Gemini 3.8 Flash as task model, Claude Sonnet 4.5 as judge.
+1. Approve at least 3 train and 2 dev examples. Start an optimization run: base `openapi/llm/baseline`, BootstrapFewShot with defaults, Gemini 3.8 Flash as task model, Claude Sonnet 5.6 as judge.
 
 **Expected:** The run shows its stage, then a trial log, a candidate `opt-<run>` with a diff against its base, and a dev-split eval run. When the eval finishes, **Promote** makes the candidate active with the eval's scores. Record the duration and cost.
 
@@ -1110,7 +1137,7 @@ Run **UAT-A01, B01, `petstore-3.0.json`, E01, G02, J02, L03, P01 and T01** first
 | A. Setup and Configuration | 6 | | | | |
 | B. Input Handling | 16 | | | | |
 | C. Zip Safety | 5 | | | | |
-| D. Generation Job and Status UI | 9 | | | | |
+| D. Generation Job and Status UI | 10 | | | | |
 | E. Doc Page Content | 10 | | | | |
 | F. Interactivity and Styling | 5 | | | | |
 | G. Export | 4 | | | | |
@@ -1118,14 +1145,14 @@ Run **UAT-A01, B01, `petstore-3.0.json`, E01, G02, J02, L03, P01 and T01** first
 | J. Native Tracing | 7 | | | | |
 | K. Choosing Trace Backends | 6 | | | | |
 | L. Models and Runtime Settings | 5 | | | | |
-| M. Prompt Versions | 5 | | | | |
-| N. Gold Sets | 11 | | | | |
+| M. Prompt Versions | 6 | | | | |
+| N. Gold Sets | 12 | | | | |
 | P. Evals and Metrics | 7 | | | | |
 | Q. Optimization | 3 | | | | |
 | R. Containers | 2 | | | | |
 | S. Design System Sync | 2 | | | | |
 | T. JSON API | 12 | | | | |
-| **Total** | **117** | | | | |
+| **Total** | **120** | | | | |
 
 **Open defects**
 

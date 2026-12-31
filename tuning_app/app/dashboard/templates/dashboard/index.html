@@ -33,8 +33,8 @@
                 <tbody>
                     {% for run in latest_runs %}
                     <tr>
-                        <td>{{ run.gold_set.language }}</td>
-                        <td><a href="{{ url('evals:detail', id=run.id) }}">#{{ run.id }}</a> {{ run.strategy }}{% if run.model_name %} · {{ run.model_name }}{% endif %} · {{ run.gold_set.name }} {{ run.split }}</td>
+                        <td>{{ run.language }}</td>
+                        <td><a href="{{ url('evals:detail', id=run.id) }}">#{{ run.id }}</a> {{ run.strategy }}{% if run.model_name %} · {{ run.model_name }}{% endif %} · {{ run.gold_set_name }} {{ run.split }}</td>
                         <td class="mono-text">{{ num(run.summary.total.total.mean) }}</td>
                         <td class="mono-text">{{ num(run.summary.metrics.faithfulness.mean) }}</td>
                         <td class="mono-text">{{ num(run.summary.metrics.component_accuracy.mean) }}</td>
@@ -57,7 +57,7 @@
             <li>
                 <a href="{{ url('evals:detail', id=run.id) }}">#{{ run.id }}</a>
                 <StatusPill status={run.status} />
-                {{ run.gold_set.name }} {{ run.split }} · {{ run.strategy }}{% if run.model_name %} · {{ run.model_name }}{% endif %}
+                {{ run.gold_set_name }} {{ run.split }} · {{ run.strategy }}{% if run.model_name %} · {{ run.model_name }}{% endif %}
                 <span class="meta-text">{{ localtime(run.created_at).strftime("%b %d, %H:%M") }}</span>
             </li>
             {% endfor %}

@@ -2,7 +2,7 @@
 
 Plain-free. The Tuning app's model form offers only the parameters listed
 here that LiteLLM reports as supported for the model string, and never the
-sampling parameters for Gemini 3 models.
+sampling parameters for models that refuse them.
 """
 
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ from typing import Any
 
 import litellm
 
-from d2u.generation.client import FAKE_MODEL, SAMPLING_PARAMS, is_gemini_3_or_newer
+from d2u.generation.client import FAKE_MODEL, SAMPLING_PARAMS, refuses_sampling_params
 
 
 class ParamKind(StrEnum):
@@ -86,7 +86,7 @@ def offered_params(litellm_model: str) -> list[ParamSpec]:
     supported = supported_by_litellm(litellm_model)
     if supported is None:
         return []
-    excluded = set(SAMPLING_PARAMS) if is_gemini_3_or_newer(litellm_model) else set()
+    excluded = set(SAMPLING_PARAMS) if refuses_sampling_params(litellm_model) else set()
     return [
         spec
         for spec in EDITABLE_PARAMS

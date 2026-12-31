@@ -1,9 +1,10 @@
-"""Creating, editing, promoting and rolling back prompt versions (SPEC §8)."""
+"""Creating, editing, renaming, promoting and rolling back prompt versions (SPEC §8)."""
 
 import re
 from datetime import UTC, datetime
 
 from d2u.generation.prompts import PromptSpec
+from d2u.generations.models import Generation
 from d2u.registry.models import (
     PromotionKind,
     PromptPromotion,
@@ -12,6 +13,7 @@ from d2u.registry.models import (
 )
 from plain.postgres import transaction
 
+from app.evals.models import EvalRun
 from app.prompts.exceptions import PromptError
 
 VERSION_LABEL = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -72,6 +74,27 @@ def save_draft(prompt: PromptVersion, spec: PromptSpec) -> None:
     prompt.instructions = spec.instructions
     prompt.examples = spec_examples(spec)
     prompt.update(fields=["instructions", "examples"])
+
+
+def rename_version(prompt: PromptVersion, *, version: str) -> None:
+    """Give a version, whatever its status, a new label.
+
+    The label copies on generations and eval runs change with it, so the
+    version has one name everywhere. Recorded traces keep the old one, and
+    `source` still says where the version came from.
+
+    Raises:
+        PromptError: The label is malformed or taken.
+    """
+    if version == prompt.version:
+        return
+    check_label(prompt.language, prompt.strategy, version)
+    with transaction.atomic():
+        prompt.version = version
+        prompt.update(fields=["version"])
+        label = str(prompt)
+        Generation.query.filter(prompt_version=prompt).update(prompt_label=label)
+        EvalRun.query.filter(prompt_version=prompt).update(prompt_label=label)
 
 
 def import_version(spec: PromptSpec, *, source: str = "imported") -> PromptVersion:

@@ -40,6 +40,10 @@
                 <button type="submit" class="button button-primary">Approve</button>
                 {% endif %}
             </form>
+            <form method="post" action="{{ url('goldsets:example', id=gold_set.id, example_id=example.id) }}">
+                <input type="hidden" name="form" value="delete">
+                <button type="submit" class="button button-secondary" data-confirm="Delete this example and its history? This can't be undone.">Delete example</button>
+            </form>
         </div>
     </section>
 

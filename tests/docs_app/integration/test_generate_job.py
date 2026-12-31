@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import Any
 
 import psycopg
 import pytest
@@ -286,3 +287,81 @@ def test_regenerate_creates_a_new_generation_from_the_stored_input() -> None:
     assert bytes(copy.input_blob) == bytes(original.input_blob)
     assert copy.input_origin == original.input_origin
     assert run_job(copy).status == "succeeded"
+
+
+def cancel(generation: Generation):
+    return Client().post(f"/generations/{generation.id}/cancel")
+
+
+def test_a_pending_generation_can_be_cancelled_and_never_runs() -> None:
+    generation = submit()
+
+    response = cancel(generation)
+
+    assert response.headers["Location"] == f"/generations/{generation.id}"
+    generation = run_job(generation)
+    assert generation.status == "cancelled"
+    assert generation.finished_at is not None
+    assert generation.started_at is None
+    assert generation.doc_json is None
+
+
+@pytest.mark.parametrize("cancel_first", [True, False])
+def test_cancelling_a_running_generation_drops_its_page(
+    monkeypatch: pytest.MonkeyPatch, cancel_first: bool
+) -> None:
+    from app.generate import pipeline
+
+    generation = submit()
+    generate_llm = pipeline.generate_llm
+
+    def cancelled_generate(**kwargs: Any) -> Any:
+        if cancel_first:
+            cancel(generation)
+            return generate_llm(**kwargs)
+        result = generate_llm(**kwargs)
+        cancel(generation)
+        return result
+
+    monkeypatch.setattr(pipeline, "generate_llm", cancelled_generate)
+
+    generation = run_job(generation)
+
+    assert generation.status == "cancelled"
+    assert generation.doc_json is None
+    assert generation.error_code == ""
+
+
+def test_cancelling_a_finished_generation_changes_nothing() -> None:
+    generation = run_job(submit())
+
+    cancel(generation)
+
+    again = Generation.query.get(generation.id)
+    assert again.status == "succeeded"
+    assert again.finished_at == generation.finished_at
+
+
+def test_a_lost_worker_does_not_turn_a_cancellation_into_a_failure() -> None:
+    generation = submit()
+    cancel(generation)
+
+    GenerateDocJob(generation.id).on_aborted(SimpleNamespace())  # ty: ignore[invalid-argument-type]
+
+    assert Generation.query.get(generation.id).status == "cancelled"
+
+
+def test_the_generation_page_offers_cancel_until_it_finishes() -> None:
+    generation = submit()
+    page_url = f"/generations/{generation.id}"
+    action = f'action="{page_url}/cancel"'
+    assert action in Client().get(page_url).content.decode()
+
+    cancel(generation)
+
+    html = Client().get(page_url).content.decode()
+    assert action not in html
+    assert "This generation was cancelled" in html
+    assert f'action="{page_url}/regenerate"' in html
+    polled = Client().get(f"{page_url}/status")
+    assert polled.headers["HX-Redirect"] == page_url

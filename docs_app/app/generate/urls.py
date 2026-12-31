@@ -9,6 +9,7 @@ class GenerationsRouter(Router):
         path("", views.HomeView, name="create"),
         path("<int:id>/", views.GenerationDetailView, name="detail"),
         path("<int:id>/status", views.GenerationStatusView, name="status"),
+        path("<int:id>/cancel", views.CancelView, name="cancel"),
         path("<int:id>/regenerate", views.RegenerateView, name="regenerate"),
         path("<int:id>/feedback", views.FeedbackView, name="feedback"),
         path("<int:id>/export.html", views.ExportHtmlView, name="export_html"),

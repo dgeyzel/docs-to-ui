@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from d2u.sources.bundle import FileManifest
 
-GenerationStatusName = Literal["pending", "running", "succeeded", "failed"]
+GenerationStatusName = Literal["pending", "running", "succeeded", "failed", "cancelled"]
 
 
 class GenerationInput(BaseModel):

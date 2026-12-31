@@ -95,9 +95,7 @@ class EvalListView(TemplateView):
 
     def get_template_context(self) -> dict[str, Any]:
         context = super().get_template_context()
-        context["runs"] = list(
-            EvalRun.query.join("gold_set").order_by("-created_at")[:RUNS_LIMIT]
-        )
+        context["runs"] = list(EvalRun.query.order_by("-created_at")[:RUNS_LIMIT])
         return context
 
 
@@ -327,7 +325,7 @@ class CompareView(TemplateView):
     def _problem(runs: list[EvalRun]) -> str:
         if len(runs) < 2:
             return "Choose at least two runs to compare."
-        if len({run.gold_set.id for run in runs}) > 1:
+        if len({run.gold_set_name for run in runs}) > 1:
             return "Only runs on the same gold set can be compared."
         if any(run.status != RunStatus.SUCCEEDED for run in runs):
             return "Only finished, successful runs can be compared."

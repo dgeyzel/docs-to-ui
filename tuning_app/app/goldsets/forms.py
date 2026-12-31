@@ -183,11 +183,10 @@ class FillForm(forms.Form):
         return ModelConfig.query.get(int(value)) if value else None
 
 
-class BulkSplitForm(forms.Form):
-    """Move the selected examples to one split."""
+class SelectedExamplesForm(forms.Form):
+    """The examples ticked in a set's table."""
 
     examples = forms.MultipleChoiceField(choices=[], required=True)
-    split = forms.ChoiceField(choices=[(split, split) for split in GOLD_SPLITS])
 
     def __init__(
         self, *, request: Request, example_ids: list[int], **kwargs: Any
@@ -198,3 +197,9 @@ class BulkSplitForm(forms.Form):
     def selected_ids(self) -> list[int]:
         """The selected example IDs."""
         return [int(value) for value in self.cleaned_data["examples"]]
+
+
+class BulkSplitForm(SelectedExamplesForm):
+    """Move the selected examples to one split."""
+
+    split = forms.ChoiceField(choices=[(split, split) for split in GOLD_SPLITS])

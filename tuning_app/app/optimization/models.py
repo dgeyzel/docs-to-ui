@@ -42,8 +42,17 @@ class OptimizationRun(postgres.Model):
         on_delete=postgres.RESTRICT,
         related_query_name="optimization_bases",
     )
-    gold_set: Field[GoldSet] = types.ForeignKeyField(
-        GoldSet, on_delete=postgres.RESTRICT, related_query_name="optimization_runs"
+    # Runs outlive their gold set; its name is copied below.
+    gold_set: Field[GoldSet | None] = types.ForeignKeyField(
+        GoldSet,
+        on_delete=postgres.SET_NULL,
+        allow_null=True,
+        required=False,
+        default=None,
+        related_query_name="optimization_runs",
+    )
+    gold_set_name: Field[str] = types.TextField(
+        max_length=100, required=False, default=""
     )
     task_model: Field[ModelConfig | None] = types.ForeignKeyField(
         ModelConfig,

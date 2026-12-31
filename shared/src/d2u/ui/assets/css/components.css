@@ -105,6 +105,10 @@ kbd {
   gap: var(--space-2);
 }
 
+.pagination {
+  align-items: center;
+}
+
 /* App shell */
 
 .app-header {
@@ -199,7 +203,8 @@ kbd {
   line-height: var(--leading-body);
 }
 
-.status-pending {
+.status-pending,
+.status-cancelled {
   color: var(--meta);
 }
 

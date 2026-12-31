@@ -42,11 +42,19 @@ class Migration(migrations.Migration):
                     "gold_set_hash",
                     postgres.TextField(default="", max_length=64, required=False),
                 ),
+                (
+                    "gold_set_name",
+                    postgres.TextField(default="", max_length=100, required=False),
+                ),
                 ("input_tokens", postgres.IntegerField(default=0)),
                 ("judge_cost_usd", postgres.FloatField(default=0.0)),
                 (
                     "judge_name",
                     postgres.TextField(default="", max_length=100, required=False),
+                ),
+                (
+                    "language",
+                    postgres.TextField(default="", max_length=32, required=False),
                 ),
                 ("latency_ms", postgres.IntegerField(default=0)),
                 (
@@ -82,8 +90,10 @@ class Migration(migrations.Migration):
                 (
                     "gold_set",
                     postgres.ForeignKeyField(
-                        on_delete=postgres.RESTRICT,
+                        allow_null=True,
+                        on_delete=postgres.SET_NULL,
                         related_query_name="eval_runs",
+                        required=False,
                         to="goldsets.goldset",
                     ),
                 ),

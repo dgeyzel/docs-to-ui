@@ -104,11 +104,11 @@ def test_the_trace_viewer_links_to_settings() -> None:
 
 
 def test_the_default_judge_is_preselected_from_judging_models() -> None:
-    claude = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    claude = ModelConfig.query.get(name="Claude Sonnet 5.6")
 
     html = Client().get("/tuning/settings").content.decode()
 
-    assert f'<option value="{claude.id}" selected>Claude Sonnet 4.5</option>' in html
+    assert f'<option value="{claude.id}" selected>Claude Sonnet 5.6</option>' in html
     assert ">Gemini 3.8 Flash</option>" not in html
 
 
@@ -138,7 +138,7 @@ def test_a_model_not_enabled_for_judging_cannot_be_the_default_judge() -> None:
     assert response.status_code == 200
     judge = RuntimeSettings.load().default_judge_model
     assert judge is not None
-    assert judge.name == "Claude Sonnet 4.5"
+    assert judge.name == "Claude Sonnet 5.6"
 
 
 def test_settings_warn_when_the_judge_is_the_docs_app_model() -> None:

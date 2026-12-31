@@ -15,8 +15,8 @@ def latest_runs_by_language() -> list[EvalRun]:
     runs = EvalRun.query.filter(status=RunStatus.SUCCEEDED.value).order_by(
         "-finished_at"
     )
-    for run in runs.join("gold_set"):
-        latest.setdefault(run.gold_set.language, run)
+    for run in runs:
+        latest.setdefault(run.language, run)
     return [latest[language] for language in sorted(latest)]
 
 
@@ -37,7 +37,7 @@ class DashboardView(TemplateView):
         )
         context["latest_runs"] = latest_runs_by_language()
         context["recent_runs"] = list(
-            EvalRun.query.join("gold_set").order_by("-created_at")[:RECENT_RUNS_LIMIT]
+            EvalRun.query.order_by("-created_at")[:RECENT_RUNS_LIMIT]
         )
         return context
 

@@ -10,7 +10,7 @@ pytestmark = pytest.mark.usefixtures("db")
 
 CLAUDE = {
     "name": "Claude Test",
-    "litellm_model": "anthropic/claude-sonnet-4-5",
+    "litellm_model": "anthropic/claude-haiku-4-5",
     "api_key_env": "ANTHROPIC_API_KEY",
     "api_base": "",
     "max_input_tokens": "200000",
@@ -162,10 +162,10 @@ def test_the_active_model_must_stay_enabled_for_generation() -> None:
 
 
 def test_the_default_judge_must_stay_enabled_for_judging() -> None:
-    judge = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    judge = ModelConfig.query.get(name="Claude Sonnet 5.6")
 
     response = post_model(
-        f"/tuning/models/{judge.id}", name="Claude Sonnet 4.5", enabled_for_judging=""
+        f"/tuning/models/{judge.id}", name="Claude Sonnet 5.6", enabled_for_judging=""
     )
 
     assert "choose another judge in Settings first" in response.content.decode()
@@ -214,7 +214,7 @@ def test_a_failed_connection_test_shows_the_error_without_the_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    model = ModelConfig.query.get(name="Claude Sonnet 4.5")
+    model = ModelConfig.query.get(name="Claude Sonnet 5.6")
     Client().post(f"/tuning/models/{model.id}/test")
 
     run_queued_test()

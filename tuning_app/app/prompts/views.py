@@ -11,11 +11,18 @@ from plain.views import View
 from app.evals.models import EvalRun, RunStatus
 from app.prompts.diff import examples_text, line_diff
 from app.prompts.exceptions import PromptError
-from app.prompts.forms import DraftForm, ImportForm, NewVersionForm, PromoteForm
+from app.prompts.forms import (
+    DraftForm,
+    ImportForm,
+    NewVersionForm,
+    PromoteForm,
+    RenameForm,
+)
 from app.prompts.services import (
     create_draft,
     import_version,
     promote,
+    rename_version,
     rollback,
     rollback_target,
     save_draft,
@@ -26,6 +33,7 @@ MESSAGES = {
     "created": "Draft created.",
     "imported": "Version imported as a draft.",
     "saved": "Draft saved.",
+    "renamed": "Version renamed.",
     "promoted": "Version promoted. The Docs app uses it from its next generation.",
     "rolled_back": "Rolled back. The Docs app uses the restored version from its next generation.",
 }
@@ -57,7 +65,7 @@ def run_scores(run: EvalRun) -> dict:
     summary = run.summary or {}
     return {
         "eval_run": run.id,
-        "gold_set": run.gold_set.name,
+        "gold_set": run.gold_set_name,
         "split": run.split,
         "metric_version": run.metric_version.version,
         "total": summary.get("total", {}).get("total", {}).get("mean"),
@@ -150,9 +158,7 @@ class PromptDetailView(TemplateView):
         context["eval_runs"] = list(
             EvalRun.query.filter(
                 prompt_version=prompt, status=RunStatus.SUCCEEDED.value
-            )
-            .join("gold_set")
-            .order_by("-created_at")[:HISTORY_LIMIT]
+            ).order_by("-created_at")[:HISTORY_LIMIT]
         )
         context["promotions"] = list(
             PromptPromotion.query.filter(
@@ -177,6 +183,8 @@ class PromptDetailView(TemplateView):
         action = self.request.form_data.get("form", "")
         if action == "promote":
             return self._promote(prompt)
+        if action == "rename":
+            return self._rename(prompt)
         form = DraftForm(request=self.request, prompt=prompt)
         if not form.is_valid():
             return self.render(
@@ -193,6 +201,18 @@ class PromptDetailView(TemplateView):
         except PromptError as exc:
             return self.render(error=str(exc), status_code=422)
         return _redirect(reverse("prompts:detail", id=prompt.id), "saved")
+
+    def _rename(self, prompt: PromptVersion) -> Response:
+        form = RenameForm(request=self.request)
+        if not form.is_valid():
+            return self.render(
+                error="Enter a new label of at most 64 characters.", status_code=422
+            )
+        try:
+            rename_version(prompt, version=form.cleaned_data["version"])
+        except PromptError as exc:
+            return self.render(error=str(exc), status_code=422)
+        return _redirect(reverse("prompts:detail", id=prompt.id), "renamed")
 
     def _promote(self, prompt: PromptVersion) -> Response:
         form = PromoteForm(request=self.request)

@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from d2u.generation.client import (
     is_gemini_3_or_newer,
 )
 from d2u.generation.exceptions import (
+    GenerationCancelledError,
     LLMConfigurationError,
     OutputValidationError,
     ProviderError,
@@ -160,7 +162,7 @@ def test_the_api_key_is_read_from_the_named_variable(
         ("gemini/gemini-3-pro", True),
         ("vertex_ai/gemini-4.0-flash", True),
         ("gemini/gemini-2.5-flash", False),
-        ("anthropic/claude-sonnet-4-5", False),
+        ("anthropic/claude-haiku-4-5", False),
     ],
 )
 def test_gemini_3_detection(model: str, expected: bool) -> None:
@@ -168,15 +170,18 @@ def test_gemini_3_detection(model: str, expected: bool) -> None:
 
 
 @pytest.mark.parametrize("param", ["temperature", "top_p", "top_k"])
-def test_gemini_3_never_receives_sampling_parameters(param: str) -> None:
+@pytest.mark.parametrize(
+    "model", ["gemini/gemini-3.8-flash", "anthropic/claude-sonnet-5-6"]
+)
+def test_models_that_refuse_sampling_parameters_never_receive_them(
+    model: str, param: str
+) -> None:
     with pytest.raises(LLMConfigurationError, match="reasoning_effort"):
-        check_params("gemini/gemini-3.8-flash", {param: 0.2})
+        check_params(model, {param: 0.2})
 
 
 def test_other_models_may_use_sampling_parameters() -> None:
-    check_params(
-        "anthropic/claude-sonnet-4-5", {"temperature": 0.2, "max_tokens": 1000}
-    )
+    check_params("anthropic/claude-haiku-4-5", {"temperature": 0.2, "max_tokens": 1000})
 
 
 @pytest.mark.parametrize(
@@ -184,7 +189,7 @@ def test_other_models_may_use_sampling_parameters() -> None:
 )
 def test_reserved_parameters_cannot_be_stored_on_a_model(param: str) -> None:
     with pytest.raises(LLMConfigurationError, match="set by the client"):
-        check_params("anthropic/claude-sonnet-4-5", {param: "x"})
+        check_params("anthropic/claude-haiku-4-5", {param: "x"})
 
 
 def test_fake_responses_match_the_first_key_in_the_final_user_message(
@@ -214,3 +219,17 @@ def test_usage_adds_up() -> None:
     total = Usage(1, 2, 0.5, 10, 1) + Usage(3, 4, 0.25, 5, 1)
 
     assert total == Usage(4, 6, 0.75, 15, 2)
+
+
+def test_an_invalid_answer_is_not_retried_after_a_stop() -> None:
+    stop = threading.Event()
+    stop.set()
+
+    with pytest.raises(GenerationCancelledError):
+        complete_structured(
+            model=FAKE,
+            messages=MESSAGES,
+            response_model=Answer,
+            fake=FakeResponses({"": {"wrong": 1}}),
+            stop=stop,
+        )
