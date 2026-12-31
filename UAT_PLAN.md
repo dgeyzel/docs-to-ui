@@ -78,10 +78,10 @@ The files are listed in the order the test cases first use them.
 
 | File | Contents | Used in |
 |---|---|---|
-| `petstore-3.0.json` | Small OpenAPI 3.0 JSON spec: 5 operations, 2 tags, some operations with descriptions and some without | A04, B01, D09, E01–E06, K02–K03, L03–L04, M03, N02–N05, T01, T04, T11 |
-| `service-3.1.yaml` | OpenAPI 3.1 YAML spec: about 10 operations | B02, D01, N02, T02, T05 |
+| `petstore-3.0.json` | Small OpenAPI 3.0 JSON spec: 5 operations, 2 tags, some operations with descriptions and some without | A04, B01, D09, E01–E06, K02–K03, L03–L04, M03, N02–N05, N08–N09, T01, T04, T11 |
+| `service-3.1.yaml` | OpenAPI 3.1 YAML spec: 10 operations | B02, D01, N07, T02, T05 |
 | `single_module.py` | One Python module: 3 public functions (with docstrings and type hints), 1 public class with 2 methods, and 1 `_private` function | B03, E08 |
-| `openapi-multifile.zip` | Root `openapi.yaml` with relative `$ref`s to `schemas/*.yaml` and `paths/*.yaml` | B04, N02, N04 |
+| `openapi-multifile.zip` | Root `openapi.yaml` with relative `$ref`s to `schemas/*.yaml` and `paths/*.yaml` | B04, N06 |
 | `remote-ref.yaml` | OpenAPI spec with a `$ref: "https://example.com/schema.yaml"` | B05 |
 | `broken.yaml` | Invalid OpenAPI: broken YAML indentation on **line 9** | B06, D03, T05, T11 |
 | `syntax_error.py` | Python file with a syntax error on **line 12** | B06 |
@@ -110,7 +110,7 @@ The files are listed in the order the test cases first use them.
 | File | Contents | Used in |
 |---|---|---|
 | `prompt-v2.json` | A prompt version export: made during M05 by downloading `v2` and changing its `version` to `imported` | M05 |
-| `python-gold-set.json` | Optional. A valid gold-set file: run `uv run python scripts/build_python_gold_set.py` from the repo and copy `gold-data/python-gold-set.json` here | N06 |
+| `python-gold-set.json` | Optional. A valid gold-set file: run `uv run python scripts/build_python_gold_set.py` from the repo and copy `gold-data/python-gold-set.json` here | N11 |
 
 ---
 
@@ -726,45 +726,147 @@ Result: ___ Notes: ______________________
 
 ### N. Gold Sets (Tuning app)
 
-**UAT-N01: Starter sets** (§9.2) · Medium
-1. On **Gold sets**, click **Load starter examples** twice.
+Run these cases **in order, without skipping**: each one starts on the page where the previous one ended. N02 to N10 build up one gold set, "UAT OpenAPI", which section P then uses.
 
-**Expected:** One draft set per language appears, once; each example has a parser-seeded page.
+| After case | Examples in "UAT OpenAPI" |
+|---|---|
+| N05 | `petstore-3.0.json`, approved |
+| N06 | + `openapi-multifile.zip`, approved |
+| N07 | + `service-3.1.yaml`, approved |
+| N08 | + an imported generation, approved |
+| N09 | + imported feedback, approved |
+| N10 | The same five: 3 in dev, 2 in train |
 
-Result: ___ Notes: ______________________
+**Before you start**
+- [ ] Both apps are running, each with its worker, and `GEMINI_API_KEY` is set (N07 needs it).
+- [ ] The Docs app has a finished `petstore-3.0.json` generation with all 5 operations. If it doesn't, generate one now.
+- [ ] No gold set is called "UAT OpenAPI". If one is left from an earlier round, use "UAT OpenAPI 2" as the name throughout sections N, P and Q.
 
-**UAT-N02: Add examples three ways** (§9.2) · High
-1. Create a set "UAT OpenAPI". Add `petstore-3.0.json` (paste) seeded from the parser, `openapi-multifile.zip` (zip) started empty, and `service-3.1.yaml` seeded from Gemini 3.8 Flash.
+**UAT-N01: Load the starter sets** (§9.2) · Medium
+1. In the Tuning app, open **Gold sets**.
+2. Click **Load starter examples**.
+3. Click **Load starter examples** again.
 
-**Expected:** The input is read exactly as the Docs app reads it (the zip shows only its OpenAPI files). The model-seeded example shows progress and fills in its page when the worker finishes.
-
-Result: ___ Notes: ______________________
-
-**UAT-N03: Form editor** (§9.2) · High
-1. On the `petstore-3.0.json` example, change a summary, add a parameter, add an example, remove an operation, then save. Then enter a 250-character summary and save.
-
-**Expected:** Add and remove don't save until **Save expected page**. Operation IDs are derived (never typed) and shown as you edit. The long summary is rejected next to its field without saving. Each save appears in the history.
-
-Result: ___ Notes: ______________________
-
-**UAT-N04: Review, approve and split** (§9.2) · High
-1. Try to approve the empty `openapi-multifile.zip` example. Approve `petstore-3.0.json`. Select two examples and **Assign split** → dev.
-
-**Expected:** The empty example can't be approved. The set page counts approved examples per split and shows a content hash that changes when approved examples change.
+**Expected:** After step 2, the list has "Starter (OpenAPI)" with 5 examples and "Starter (Python)" with 4. None are approved, unless you approved some earlier. Step 3 adds nothing.
 
 Result: ___ Notes: ______________________
 
-**UAT-N05: Import a generation and feedback** (§9.2) · High
-1. On the set page, import a finished `petstore-3.0.json` generation. Then import the 👎 feedback from H02.
+**UAT-N02: Create a set and add an example from the parser** (§9.2) · High
+1. Still on **Gold sets**, under **New gold set**, enter the name `UAT OpenAPI`, choose OpenAPI and click **Create gold set**. The new set's page opens.
+2. Click **Add example**.
+3. Paste the contents of `petstore-3.0.json` into **Or paste source**.
+4. Leave **Seed from the parser** selected and click **Create example**.
 
-**Expected:** Each becomes a draft with the generation's input and page. The feedback example's notes hold the correction and the operation it was about. Imported items are marked as imported.
+**Expected:** The example's page opens as a **draft** in the **train** split. It is called `input.yaml`, because pasted text has no file name. **Expected page** lists 5 operations with their parameters, and **History** has one entry, "Seeded from the parser".
 
 Result: ___ Notes: ______________________
 
-**UAT-N06: Import a gold-set file** (§9.2) · Low
-1. Import a valid gold-set JSON file (`python-gold-set.json`, or export any set). Then import a copy with `"language"` changed to `"cobol"`.
+**UAT-N03: Edit the expected page** (§9.2) · High
 
-**Expected:** The first creates the set with its examples; the second is refused with a message.
+*Unsaved changes are discarded:*
+1. On the example's page, under **Operation 1**, change **HTTP path** to `/animals`, then click **Add parameter**. The heading changes to `GET /animals` and an empty parameter row appears.
+2. Without saving, click **UAT OpenAPI** at the top of the page, then open the example again.
+
+*Saved changes are kept:*
+
+3. Under **Operation 1**, change the **Summary** to `List every pet`.
+4. Click **Add parameter** and fill in the new row: name `verbose`, location `query`, type `boolean`.
+5. Click **Add example** and fill in a title, the language `curl`, and `curl https://example.com/pets` as the code.
+6. At the end of the last operation, click **Remove operation 5**.
+7. Click **Save expected page**.
+
+**Expected:** After step 2, the path is `/pets` again and the empty row is gone. After step 7, "Expected page saved." appears, all four changes are there, and **History** has one new entry, "Edited", with 4 operations. IDs are always derived; there is no field for typing one.
+
+Result: ___ Notes: ______________________
+
+**UAT-N04: An invalid edit is rejected, then the page is restored** (§9.2) · High
+1. Still on the example, replace the **Summary** of **Operation 1** with 250 characters of any text and click **Save expected page**.
+2. Under **Fill the page again**, leave **The parser** selected and click **Replace page**.
+
+**Expected:** Step 1 shows an error next to the summary, keeps the text you typed, and adds nothing to **History**. Step 2 brings back the parser's page with all 5 operations and adds "Replaced from the parser" to **History**, above the earlier entries.
+
+Result: ___ Notes: ______________________
+
+**UAT-N05: Review and approve** (§9.2) · High
+1. Click **UAT OpenAPI** at the top of the page. Write down the **content hash**: ______________
+2. Open the example again. Under **Review**, enter a note and click **Save review**.
+3. Click **Approve**.
+4. Return to the set's page and compare the content hash.
+
+**Expected:** The note is saved and the example becomes **approved**. The set's page shows "approved: 1 train, 0 dev, 0 test", and the content hash has changed.
+
+Result: ___ Notes: ______________________
+
+**UAT-N06: Add a zip that starts empty** (§9.2) · High
+1. On the set's page, click **Add example**.
+2. Under **Source file**, choose `openapi-multifile.zip`. Select **Start empty** and click **Create example**.
+3. Open the **Input** section.
+4. Click **Approve**.
+5. Under **Fill the page again**, leave **The parser** selected and click **Replace page**.
+6. Click **Approve** again.
+
+**Expected:** Step 3 lists the zip's 6 YAML files. Step 4 is refused with "An example needs at least one operation to be approved." Step 5 fills in 4 operations, and step 6 approves the example.
+
+Result: ___ Notes: ______________________
+
+**UAT-N07: Add an example filled in by a model** (§9.2) · High · *Makes a real model call*
+1. Click **UAT OpenAPI**, then **Add example**.
+2. Under **Source file**, choose `service-3.1.yaml`. Select **Seed from a model**, choose Gemini 3.8 Flash and click **Create example**.
+3. Wait on the page until it reloads by itself.
+4. Check that the expected page has the 10 operations in `service-3.1.yaml`, then click **Approve**.
+
+**Expected:** The page says a model is filling in the expected page, then reloads with the result. The example can be approved.
+
+**If filling in fails:** the example must show the reason, and stay a draft. Record **F** with that message. Then, under **Fill the page again**, replace the page from **The parser** and approve it, so that the next cases can continue.
+
+Result: ___ Notes: ______________________
+
+**UAT-N08: Import a generation** (§9.2) · High
+1. Click **UAT OpenAPI** and scroll to **Import a Docs app generation**.
+2. Find a `petstore-3.0.json` generation whose **Page** column says "Nothing missing" and click its **Import** button. The new example opens.
+3. Check that it is a draft with 5 operations, then click **Approve**.
+4. Return to the set's page and find the same generation in the import list.
+
+**Expected:** The list shows only successful OpenAPI generations, says how many there are, and flags any with missing operations or parameters. The new example has the generation's input and page, and its source is `generation:<id>`. In step 4 the generation is marked **Imported** and has no button.
+
+Result: ___ Notes: ______________________
+
+**UAT-N09: Import feedback** (§9.2) · High
+1. In the Docs app, open the generation you imported in N08.
+2. On the `GET /pets` card, open **Add a correction**, type `Mention the 100-pet limit`, then click 👎 **No**.
+3. Back in the Tuning app, reload the "UAT OpenAPI" page and scroll to **Import from feedback**.
+4. Click **Import feedback** in the row with your correction. The new example opens.
+5. Read the **Reviewer notes**. Apply the correction to the description of `GET /pets` and click **Save expected page**.
+6. Click **Approve**.
+7. Return to the set's page and find the same feedback in the list.
+
+**Expected:** The example starts as a draft with the generation's input and page, and its source is `feedback:<id>`. Its notes hold the correction and name the operation, `GET /pets`. In step 7 the feedback is marked **Imported**.
+
+Result: ___ Notes: ______________________
+
+**UAT-N10: Assign splits** (§9.2) · High
+1. On the set's page, check that all five examples are approved and in **train**. Write down the content hash: ______________
+2. Tick the first three examples (`input.yaml` from N02, `openapi-multifile.zip`'s `openapi.yaml`, and `service-3.1.yaml`).
+3. Under **Move selected to**, choose **dev** and click **Assign split**.
+
+**Expected:** The three examples move to **dev** and stay approved. The page shows "approved: 2 train, 3 dev, 0 test", and the content hash has changed.
+
+Result: ___ Notes: ______________________
+
+"UAT OpenAPI" is now ready for section P, which needs 3 approved dev examples. Before UAT-Q01, which needs 3 train and 2 dev, move one example back to **train** in the same way.
+
+**UAT-N11: Import a gold-set file** (§9.2) · Low · *Needs `python-gold-set.json`; doesn't affect "UAT OpenAPI"*
+1. Make a copy of the file in a language the app doesn't have:
+
+   ```bash
+   sed 's/"language": "python"/"language": "cobol"/' $UAT/python-gold-set.json > $UAT/cobol-gold-set.json
+   ```
+
+2. Open **Gold sets**. Under **Import a gold set**, choose `cobol-gold-set.json` and click **Import**.
+3. In the same form, choose `python-gold-set.json` and click **Import**.
+4. Return to **Gold sets** and import `python-gold-set.json` again.
+
+**Expected:** Step 2 is refused because the `cobol` language isn't enabled, and creates nothing. Step 3 opens the new set "Python gold v1" with 100 draft examples. Step 4 is refused because the name is taken. (If that set already exists from an earlier round, step 3 is refused in the same way.)
 
 Result: ___ Notes: ______________________
 
@@ -1017,13 +1119,13 @@ Run **UAT-A01, B01, `petstore-3.0.json`, E01, G02, J02, L03, P01 and T01** first
 | K. Choosing Trace Backends | 6 | | | | |
 | L. Models and Runtime Settings | 5 | | | | |
 | M. Prompt Versions | 5 | | | | |
-| N. Gold Sets | 6 | | | | |
+| N. Gold Sets | 11 | | | | |
 | P. Evals and Metrics | 7 | | | | |
 | Q. Optimization | 3 | | | | |
 | R. Containers | 2 | | | | |
 | S. Design System Sync | 2 | | | | |
 | T. JSON API | 12 | | | | |
-| **Total** | **112** | | | | |
+| **Total** | **117** | | | | |
 
 **Open defects**
 
