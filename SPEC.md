@@ -118,7 +118,7 @@ flowchart LR
 4. **Generate.** Render the active `PromptVersion` for that language with the bundle's files. Call the chosen model through LiteLLM, requesting `GeneratedPage` as structured output. Split large inputs (§6.4).
 5. **Validate and derive.** Validate into Pydantic, derive IDs in code, drop source locations that don't exist in the bundle, and convert to a `DocPage`.
 
-Before step 4, the `llm` strategy runs the adapter's syntax check (`check_syntax`): OpenAPI documents are parsed and their version checked, and Python files are parsed with `ast`. Broken input fails with `input_error` and a file and line, without a model call. No structure is extracted. For OpenAPI, the call also names the entry file (the chosen one, or the only candidate; several candidates with none chosen is an `input_error`), and the prompt documents only that API.
+Before step 4, the `llm` strategy runs the adapter's syntax check (`check_syntax`): OpenAPI documents are parsed and their version checked, and Python files are parsed with `ast`. Broken input fails with `input_error` and a file and line, without a model call. The parser then lists the operations the page must have (§5); nothing else it extracts is used. For OpenAPI, the call also names the entry file (the chosen one, or the only candidate; several candidates with none chosen is an `input_error`), and the prompt documents only that API.
 6. **Persist, render, export, feedback.** As in v6.
 
 ## 5. Core Contracts
@@ -132,23 +132,23 @@ class GeneratedParam(BaseModel):
     location: Literal["path", "query", "header", "body", "arg", "kwarg"]
     type: str
     required: bool
-    default: str | None = None
+    default: str | None
     description: str
 
 class GeneratedOperation(BaseModel):
     kind: Literal["http", "function", "class", "method"]
-    method: str | None = None          # HTTP only, e.g. "GET"
-    path: str | None = None            # HTTP only, e.g. "/pets/{id}"
-    qualified_name: str | None = None  # Python only, e.g. "acme.Client.get"
+    method: str | None                 # HTTP only, e.g. "GET"
+    path: str | None                   # HTTP only, e.g. "/pets/{id}"
+    qualified_name: str | None         # Python only, e.g. "acme.Client.get"
     signature: str
     group: str
     summary: str = Field(max_length=200)
     description_md: str
     params: list[GeneratedParam]
-    returns: str | None = None
+    returns: str | None
     examples: list[Example]
-    source_path: str | None = None
-    source_line: int | None = None
+    source_line: int | None
+    source_path: str | None
 
 class GeneratedPage(BaseModel):
     title: str
@@ -171,6 +171,12 @@ class DocPage(BaseModel):
 **Rules**
 - **IDs [Decided].** Operation IDs are `"{METHOD} {path}"` for HTTP and the qualified name for Python. Parameter IDs are `"{operation_id}#{name}"`. They are the same whether the structure came from the LLM or a parser, so gold sets, feedback and comparisons line up. Collisions get a deterministic suffix, and each one is recorded as a span event.
 - **Validation.** An LLM response that fails validation is retried once, with the validation error included in the retry. A second failure fails the generation with `validation_error`.
+- **Every field is required.** The generated models have no defaults: a field that doesn't apply is sent as `null` or an empty list. An answer cut short inside an operation is therefore invalid, not silently incomplete.
+- **Completeness (`llm`).** A page must have every operation the parser finds in the source. A page with some missing is retried once, with their names in the retry; if some are still missing, the generation fails with `validation_error` and lists them.
+  - The parser supplies only this checklist. The page's structure and prose still come from the LLM (D3), and extra operations are not rejected.
+  - HTTP operations match on method and path. Python operations match on their full name, or on the name without its module path, because a model may root a package differently.
+  - A split input (§6.4) is checked after its parts are merged, without a retry.
+  - If the parser can't extract the input, the check is skipped and a `completeness.skipped` span event records why.
 - **Source locations.** A `source_path` that isn't in the bundle, or a `source_line` beyond the end of the file, is dropped rather than shown.
 - **Untrusted text.** Plain text is autoescaped, `*_md` fields are rendered then sanitized with `nh3`, and example code is displayed, never run.
 - **Storage [Default].** A `DocPage` is stored with `model_dump(mode="json")` in a JSONB column and always read back with `DocPage.model_validate`. Code only ever handles the Pydantic types.
@@ -354,7 +360,7 @@ An **optimization run** takes:
 | `MIPROv2` | auto level (light, medium or heavy), max bootstrapped and labeled demos, number of trials, minibatch size, seed |
 | `COPRO` | breadth (10), depth (3), initial temperature where the model supports it |
 
-The objective is the eval metric (§9.5) computed on each trial's page after the production conversion (IDs derived in code), so DSPy optimizes exactly what evals report. The task model also proposes instructions for MIPROv2 and COPRO. COPRO is offered only for models that accept a temperature. The candidate is labeled `opt-<run id>`.
+The objective is the eval metric (§9.5) computed on each trial's page after the production conversion (IDs derived in code), so DSPy optimizes exactly what evals report. The task model also proposes instructions for MIPROv2 and COPRO. COPRO is offered only for models that accept a temperature. The candidate is labeled `opt-<run id>`. Trials skip the completeness check (§5), so a page missing operations gets a partial score that the optimizer can improve on; the candidate's eval run applies it.
 
 `OptimizationRunJob`:
 1. wraps the base prompt's instructions and examples in a DSPy module whose signature mirrors `GeneratedPage`;
@@ -371,7 +377,7 @@ The run page shows progress, the optimizer's trial log, the candidate's diff aga
 | **Schema validity** | The output validates as `GeneratedPage` / `DocPage` | Gate: 0 if invalid |
 | **Faithfulness** (required) | Share of claims in the output supported by the source. It combines deterministic checks (no invented operations, parameters or types relative to the gold page and, where available, the parser) with a judge that checks each description against the source and returns per-claim verdicts. | 0.30 |
 | **Component accuracy** (required) | Field-level agreement with the gold page: operation set (precision, recall and F1 by derived ID), and for matched operations the accuracy of parameter names, locations, types, required flags and defaults, returns, signatures and groups. Reported per component and as a weighted mean. | 0.30 |
-| **Coverage** | Share of gold operations present | 0.10 |
+| **Coverage** | Share of gold operations present. An `llm` page that fails the completeness check (§5) is a failed example and scores 0 on every metric. | 0.10 |
 | **Example validity** | JSON parses, Python `ast.parse`s, curl paths exist in the gold surface | 0.10 |
 | **Prose quality** | Judge rubric, 1–5 | 0.20 |
 | Tokens, cost, latency | Reported, not scored | — |
@@ -633,6 +639,7 @@ Unchanged from v6: the repository and all tooling run in WSL on the Linux filesy
 ## 21. Changelog
 
 **v7**
+- `llm` pages can no longer be silently incomplete: every generated field is required, and the page is checked against the parser's list of operations (§5). Before this, an answer cut short was stored as a successful page.
 - Added a local JSON API to the Docs app (§12.1, D18) and a standard-library client script.
 - Split into two Plain apps sharing one database: the Docs app (direct LLM generation, no DSPy) and the Tuning app (evals and DSPy optimization, with a web UI).
 - The default strategy is now `llm`: the LLM produces the full page as Pydantic types through structured output. The parsers are kept for the `hybrid` and `parser` strategies.

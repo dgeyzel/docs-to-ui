@@ -17,6 +17,8 @@ from d2u.generation.strategies import (
 )
 from d2u.schemas.docpage import ApiSurface, Operation
 
+from tests.helpers import generated_operation
+
 FAKE = ModelSpec(name="Fake", litellm_model="fake", max_input_tokens=1_000_000)
 LLM_PROMPT = PromptSpec(
     language="openapi", strategy="llm", version="v1", instructions="Write docs."
@@ -31,14 +33,14 @@ def page_answer(*paths: str, title: str = "API") -> dict[str, Any]:
         "title": title,
         "overview_md": f"{title} overview.",
         "operations": [
-            {
-                "kind": "http",
-                "method": "GET",
-                "path": path,
-                "signature": f"GET {path}",
-                "group": "g",
-                "summary": f"Get {path}",
-            }
+            generated_operation(
+                kind="http",
+                method="GET",
+                path=path,
+                signature=f"GET {path}",
+                group="g",
+                summary=f"Get {path}",
+            )
             for path in paths
         ],
     }

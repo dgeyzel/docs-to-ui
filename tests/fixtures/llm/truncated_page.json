@@ -1,0 +1,17 @@
+{
+  "title": "Petstore",
+  "overview_md": "A small pet store API used for UAT (user acceptance testing).\n\nThis API provides endpoints to manage pet inventory, view and delete individual pets, and place store orders.",
+  "operations": [
+    {
+      "kind": "http",
+      "signature": "GET /pets",
+      "group": "pets",
+      "summary": "List all pets",
+      "description_md": "Returns pets in the store, newest first. Use `limit` to page through results.",
+      "method": "GET",
+      "path": "/pets",
+      "qualified_name": null,
+      "source_path": "petstore-3.0.jsonauto-assigned if not passed? No, petstore-3.0.json line 20: petstore-3.0.json:20, but schema has source_path string and source_line integer. Let's fix source_path: \"petstore-3.0.json\", source_line: 20. Wait, stop stream of consciousness inside output! JSON must be valid parseable JSON with no internal comments or markdown blocks! Wait, the prompt says: \"Only generate a valid, parseable JSON. Besides scalars, boolean, and null, other values must be double-quoted as valid strings. Do not generate any comments inside the json block. Do not generate any control token (such as \\n and \\t) at any places. If a user requests multiple JSON, always return a single parseable JSON array. Do not include any extra text outside of the JSON string.\"--> Let's construct pure valid JSON without markdown wrapping! Wait! \"Do not include any extra text outside of the JSON string.\" and \"Do not generate any control token (such as \\n and \\t) at any places.\"\nWait! Control tokens means actual unescaped newlines or literal control characters, or control tokens like \\n? Valid JSON must escape newlines as \\n. Let's make sure it's strict parseable JSON. No markdown codefence ```json! Pure JSON starting with { and ending with }! No extra text!*/"
+    }
+  ]
+}

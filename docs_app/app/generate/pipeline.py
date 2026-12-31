@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 import psycopg
 from d2u.generation.client import Usage
+from d2u.generation.completeness import expected_operations
 from d2u.generation.exceptions import (
     GenerationFailedError,
     GenerationTimeoutError,
@@ -35,7 +36,7 @@ from d2u.generations.models import (
 )
 from d2u.registry.lookups import active_model, require_active_prompt
 from d2u.registry.models import PromptVersion
-from d2u.schemas.docpage import ApiSurface
+from d2u.schemas.docpage import ApiSurface, Operation
 from d2u.sources.adapters.base import LanguageAdapter
 from d2u.sources.exceptions import InputError
 from d2u.sources.intake import PreparedInput, RawInput, prepare_input
@@ -257,10 +258,12 @@ def _run_strategy(
             display_name=adapter.display_name,
         )
 
+    expected: list[Operation] = []
     if strategy == Strategy.LLM:
         # Broken input fails here with a precise location, before any model call.
         with stage_span("check"):
             adapter.check_syntax(prepared.bundle)
+            expected = expected_operations(adapter, prepared.bundle)
 
     if generation.llm_model is None:
         raise LLMConfigurationError(
@@ -277,6 +280,7 @@ def _run_strategy(
             return generate_llm(
                 source_files={file.path: file.text for file in prepared.bundle.files},
                 entry=adapter.entry_file(prepared.bundle),
+                expected=expected,
                 language=adapter.name,
                 model=model,
                 prompt=prompt.to_spec(),

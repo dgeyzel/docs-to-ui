@@ -11,7 +11,7 @@ Plain-free: both apps call these functions, so evals run the production path.
 import contextvars
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 
@@ -19,6 +19,7 @@ from opentelemetry import trace
 
 from d2u.generation.batching import Batch, build_batches
 from d2u.generation.client import FakeResponses, ModelSpec, Usage, complete_structured
+from d2u.generation.completeness import completeness_problem
 from d2u.generation.convert import (
     base_operation_id,
     generated_to_docpage,
@@ -155,19 +156,25 @@ def generate_llm(
     prompt: PromptSpec,
     config: GenerationConfig,
     entry: str | None = None,
+    expected: Sequence[Operation] = (),
     on_progress: Progress = _noop_progress,
     on_stage: StageCallback = _noop_stage,
 ) -> GenerationResult:
     """The `llm` strategy: the model reads the source and writes the whole page.
 
     `entry` names the file the API is defined in, when the language has one.
+    `expected` lists the operations the page must have. A page made in one
+    call gets one retry when some are missing. A split input is checked after
+    its parts are merged, with no retry, because the operations each part
+    should contain aren't known.
 
     An input too large for one call is split into parts; parts are merged in
     code and one more call writes the overview. Any failed part fails the
     generation.
 
     Raises:
-        ProviderError, OutputValidationError, LLMConfigurationError: A call failed.
+        ProviderError, OutputValidationError, LLMConfigurationError: A call
+            failed, or expected operations are missing.
         GenerationTimeoutError: The deadline passed between calls.
     """
     line_counts = {path: text.count("\n") + 1 for path, text in source_files.items()}
@@ -177,6 +184,9 @@ def generate_llm(
     parts = split_files(source_files, budget=budget)
     on_stage("generate")
     on_progress(0, len(parts))
+
+    def find_problem(page: GeneratedPage) -> str | None:
+        return completeness_problem(expected, page.operations)
 
     def generate_part(index: int, files: dict[str, str]) -> tuple[GeneratedPage, Usage]:
         with tracer.start_as_current_span(
@@ -188,6 +198,7 @@ def generate_llm(
                 messages=page_messages(prompt, files, entry=entry),
                 response_model=GeneratedPage,
                 fake=config.fake,
+                find_problem=find_problem if len(parts) == 1 else None,
             )
             return result.value, result.usage
 
@@ -205,6 +216,9 @@ def generate_llm(
     merged = pages[0]
     if len(pages) > 1:
         merged, duplicates = merge_parts(pages)
+        problem = find_problem(merged)
+        if problem is not None:
+            raise OutputValidationError(problem)
         check_deadline(config.deadline)
         on_stage("overview")
         with tracer.start_as_current_span("overview"):

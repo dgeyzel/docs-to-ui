@@ -9,6 +9,8 @@ from d2u.generation.convert import (
 from d2u.schemas.docpage import ApiSurface, DocPage, Operation, Overview, Param
 from d2u.schemas.generated import GeneratedOperation, GeneratedPage, GeneratedParam
 
+from tests.helpers import generated_operation
+
 
 def make_op(**fields: object) -> GeneratedOperation:
     defaults: dict[str, object] = {
@@ -19,7 +21,7 @@ def make_op(**fields: object) -> GeneratedOperation:
         "group": "Pets",
         "summary": "List pets",
     }
-    return GeneratedOperation.model_validate(defaults | fields)
+    return GeneratedOperation.model_validate(generated_operation(**(defaults | fields)))
 
 
 def make_page(*ops: GeneratedOperation, title: str = "API") -> GeneratedPage:
@@ -56,7 +58,14 @@ def test_conversion_splits_structure_from_prose() -> None:
                 default="20",
                 description="Page size.",
             ),
-            GeneratedParam(name="q", location="query", type="string", required=False),
+            GeneratedParam(
+                name="q",
+                location="query",
+                type="string",
+                required=False,
+                default=None,
+                description="",
+            ),
         ],
         returns="200 array[Pet]",
         source_path="api.yaml",

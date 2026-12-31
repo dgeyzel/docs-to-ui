@@ -2,6 +2,9 @@
 
 These models are the structured-output schemas sent to the provider. The LLM
 never supplies IDs; they are derived in code from these fields.
+
+A page's fields have no defaults: one that doesn't apply is sent as null or an
+empty list. An answer cut short is then invalid instead of silently incomplete.
 """
 
 from typing import Literal
@@ -20,8 +23,8 @@ class GeneratedParam(BaseModel):
     location: ParamLocation
     type: str
     required: bool
-    default: str | None = None
-    description: str = ""
+    default: str | None
+    description: str
 
 
 class GeneratedOperation(BaseModel):
@@ -30,18 +33,19 @@ class GeneratedOperation(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     kind: Literal["http", "function", "class", "method"]
-    method: str | None = None
-    path: str | None = None
-    qualified_name: str | None = None
+    method: str | None
+    path: str | None
+    qualified_name: str | None
     signature: str
     group: str
     summary: str = Field(max_length=200)
-    description_md: str = ""
-    params: list[GeneratedParam] = Field(default_factory=list)
-    returns: str | None = None
-    examples: list[Example] = Field(default_factory=list)
-    source_path: str | None = None
-    source_line: int | None = None
+    description_md: str
+    params: list[GeneratedParam]
+    returns: str | None
+    examples: list[Example]
+    # The line comes first so that a model isn't tempted to add it to the path.
+    source_line: int | None
+    source_path: str | None
 
 
 class GeneratedPage(BaseModel):

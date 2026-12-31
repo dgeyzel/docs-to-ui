@@ -10,6 +10,22 @@ from d2u.telemetry.backends.base import TraceBackend
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
+def generated_operation(**fields: object) -> dict[str, object]:
+    """A `GeneratedOperation` as JSON, with every field not given left empty."""
+    empty: dict[str, object] = {
+        "method": None,
+        "path": None,
+        "qualified_name": None,
+        "description_md": "",
+        "params": [],
+        "returns": None,
+        "examples": [],
+        "source_line": None,
+        "source_path": None,
+    }
+    return empty | fields
+
+
 def read_fixture(relative_path: str) -> str:
     return (FIXTURES_DIR / relative_path).read_text(encoding="utf-8")
 

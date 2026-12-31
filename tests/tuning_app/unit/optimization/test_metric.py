@@ -5,14 +5,17 @@ from d2u.schemas.judging import JudgeVerdict
 
 from app.evals.metrics.scoring import Weights
 from app.optimization.metric import GoldCase, make_metric, score_prediction
+from tests.helpers import generated_operation
 
-OP = GeneratedOperation(
-    kind="http",
-    method="GET",
-    path="/pets",
-    signature="GET /pets",
-    group="Pets",
-    summary="List",
+OP = GeneratedOperation.model_validate(
+    generated_operation(
+        kind="http",
+        method="GET",
+        path="/pets",
+        signature="GET /pets",
+        group="Pets",
+        summary="List",
+    )
 )
 PAGE = GeneratedPage(title="API", overview_md="", operations=[OP])
 GOLD, _ = generated_to_docpage(PAGE, language="openapi", line_counts={})

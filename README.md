@@ -574,8 +574,8 @@ The form posts to `/generations`. The view stores the raw input bytes on a new `
 
 1. **Bundle.** The input becomes a `SourceBundle`. A zip is read in memory (see below) and filtered to the chosen language's files; the manifest of included and skipped files is saved.
 2. **Detect.** Each adapter scores the bundle, and the highest score wins unless you chose a language.
-3. **Check.** For the `llm` strategy, the input is parsed only to check its syntax, so broken input fails with its file and line before any model call.
-4. **Generate.** The active prompt version is rendered into messages (instructions, few-shot examples, then the files, naming the OpenAPI entry file) and sent to the active model with `GeneratedPage` as the structured-output schema. An answer that doesn't validate is retried once with the validation error. An input too large for the model is split into parts, keeping directories together; parts run in parallel and one more call writes the overview.
+3. **Check.** For the `llm` strategy, the input is parsed to check its syntax, so broken input fails with its file and line before any model call. The parser also lists the operations the page must have.
+4. **Generate.** The active prompt version is rendered into messages (instructions, few-shot examples, then the files, naming the OpenAPI entry file) and sent to the active model with `GeneratedPage` as the structured-output schema. An answer that doesn't validate, or that leaves out operations the parser found, is retried once with the problem; a second bad answer fails the generation with `validation_error`. An input too large for the model is split into parts, keeping directories together; parts run in parallel and one more call writes the overview.
 5. **Merge.** IDs are derived in code, source locations that don't exist in the input are dropped, and the `DocPage` is stored with the tokens, cost and latency.
 
 The `hybrid` strategy instead extracts the structure with a parser, sends batches of operations for descriptions (a failed batch shows its operations "Not enriched" unless more than 10% fail), and writes the overview. The `parser` strategy calls no model. The soft time limit is checked between calls. A worker that dies mid-job marks the generation `worker_lost`, and an unexpected error `internal_error`.
@@ -614,7 +614,7 @@ Evals always run the production code path (`d2u.generation`): each example goes 
 
 - **Faithfulness** = 0.5 × deterministic (share of generated operations, parameters and types found in the gold page or the parser's surface) + 0.5 × judge (share of supported claims).
 - **Component accuracy**: operation F1 by derived ID, then parameter names, locations, types, required flags, defaults, returns, signatures and groups of matched operations, as a weighted mean.
-- **Coverage**, **example validity** and **prose quality** as in SPEC §9.5. An output that fails or doesn't validate scores 0 on everything.
+- **Coverage**, **example validity** and **prose quality** as in SPEC §9.5. An output that fails, doesn't validate or leaves out operations (`llm` strategy) scores 0 on everything.
 
 Examples run in worker threads that do no database work; the job's thread stores each result. Every span of a run carries `docs.eval_run_id`, which the native store indexes and the trace list filters on. DSPy only searches for better prompts: an optimization run wraps a prompt version in one `dspy.Predict` whose signature mirrors the Docs app's call (formatted files in, `GeneratedPage` out), and exports the best program's instructions and demos as a plain prompt version. Real models reach DSPy as `dspy.LM` with the registry's settings (keys are still resolved only by `d2u.generation`); the fake model becomes a `DummyLM` answering from the same fixtures. `openinference-instrumentation-dspy` traces DSPy's modules in the Tuning app only.
 

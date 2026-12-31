@@ -9,7 +9,7 @@ import logging
 import os
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -255,31 +255,33 @@ def complete_structured[T: pydantic.BaseModel](
     messages: list[Message],
     response_model: type[T],
     fake: FakeResponses | None = None,
+    find_problem: Callable[[T], str | None] | None = None,
 ) -> CallResult[T]:
     """Call the model and validate its answer as `response_model`.
 
     An answer that doesn't validate is retried once, with the validation
-    error included in the retry.
+    error included in the retry. `find_problem` can reject a valid answer in
+    the same way, by returning what is wrong with it.
 
     Raises:
         LLMConfigurationError: Bad parameters, a missing key, or no fixtures
             for the fake model.
         ProviderError: The provider failed.
-        OutputValidationError: The answer didn't validate twice.
+        OutputValidationError: Neither answer was acceptable.
     """
     check_params(model.litellm_model, model.params)
     usage = Usage()
     attempt_messages = list(messages)
     last_error: pydantic.ValidationError | None = None
+    failure = ""
     for attempt in (1, 2):
         content, call_usage = _call(model, attempt_messages, response_model, fake)
         usage = usage + call_usage
         try:
-            return CallResult(
-                value=response_model.model_validate_json(content), usage=usage
-            )
+            value = response_model.model_validate_json(content)
         except pydantic.ValidationError as exc:
             last_error = exc
+            failure = f"The model's answer did not match {response_model.__name__}."
             logger.warning(
                 "Attempt %s returned invalid %s", attempt, response_model.__name__
             )
@@ -287,17 +289,26 @@ def complete_structured[T: pydantic.BaseModel](
                 f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
                 for error in exc.errors()[:5]
             )
-            attempt_messages = [
-                *attempt_messages,
-                {"role": "assistant", "content": content},
-                {
-                    "role": "user",
-                    "content": (
-                        f"That answer did not match the required schema ({problems}). "
-                        "Answer again with valid output only."
-                    ),
-                },
-            ]
-    raise OutputValidationError(
-        f"The model's answer did not match {response_model.__name__}."
-    ) from last_error
+            correction = (
+                f"That answer did not match the required schema ({problems}). "
+                "Answer again with valid output only."
+            )
+        else:
+            problem = find_problem(value) if find_problem else None
+            if problem is None:
+                return CallResult(value=value, usage=usage)
+            last_error = None
+            failure = problem
+            logger.warning(
+                "Attempt %s returned an unacceptable %s: %s",
+                attempt,
+                response_model.__name__,
+                problem,
+            )
+            correction = f"{problem} Answer again with the complete output."
+        attempt_messages = [
+            *attempt_messages,
+            {"role": "assistant", "content": content},
+            {"role": "user", "content": correction},
+        ]
+    raise OutputValidationError(failure) from last_error

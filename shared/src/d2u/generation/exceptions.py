@@ -14,7 +14,7 @@ class ProviderError(GenerationError):
 
 
 class OutputValidationError(GenerationError):
-    """The model's answer didn't validate, even after one retry."""
+    """The model's answer was invalid or incomplete, even after one retry."""
 
 
 class GenerationFailedError(GenerationError):
