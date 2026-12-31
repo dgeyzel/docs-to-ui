@@ -7,6 +7,8 @@ import time
 
 import psycopg
 from d2u.generation.client import FakeResponses
+from d2u.generation.completeness import missing_operations
+from d2u.generation.convert import docpage_to_generated
 from d2u.generation.runner import generate_for_bundle
 from d2u.generation.strategies import GenerationConfig
 from d2u.generations.fakes import fake_responses
@@ -236,6 +238,57 @@ def content_hash(gold_set: GoldSet) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def generation_input(generation: Generation) -> GoldInput:
+    """A generation's stored input, bundled as the Docs app bundled it.
+
+    Raises:
+        InputError: The stored input can't be read again.
+    """
+    return gold_input_from_raw(
+        RawInput(
+            origin=InputOrigin(generation.input_origin).value,
+            data=bytes(generation.input_blob),
+            filename=generation.input_filename,
+            language=generation.language,
+            entry=generation.input_entry,
+        )
+    )
+
+
+def generation_gaps(generation: Generation) -> str:
+    """What a finished generation's page lacks compared with the parser.
+
+    Empty when nothing is missing. Pages stored before the completeness check
+    existed (SPEC §5) may lack most of their operations.
+    """
+    try:
+        parsed = parser_page(generation.language, generation_input(generation))
+    except (InputError, GoldSetError) as exc:
+        logger.info("Generation %s can't be checked: %s", generation.id, exc)
+        return "Not checked: the parser can't read this input"
+
+    page = DocPage.model_validate(generation.doc_json)
+    expected = parsed.surface.operations
+    missing = missing_operations(expected, docpage_to_generated(page).operations)
+    if missing:
+        total = len({op.id for op in expected})
+        return f"Missing {len(missing)} of {total} operations"
+
+    found = {
+        op.id: {param.name for param in op.params} for op in page.surface.operations
+    }
+    lacking = sum(
+        param.name not in found[op.id]
+        for op in expected
+        if op.id in found
+        for param in op.params
+    )
+    if lacking:
+        total = sum(len(op.params) for op in expected)
+        return f"Missing {lacking} of {total} parameters"
+    return ""
+
+
 def import_generation(
     gold_set: GoldSet,
     generation: Generation,
@@ -259,18 +312,9 @@ def import_generation(
             f"Generation {generation.id} is {generation.language}, "
             f"but this gold set is {gold_set.language}."
         )
-    gold_input = gold_input_from_raw(
-        RawInput(
-            origin=InputOrigin(generation.input_origin).value,
-            data=bytes(generation.input_blob),
-            filename=generation.input_filename,
-            language=gold_set.language,
-            entry=generation.input_entry,
-        )
-    )
     return create_example(
         gold_set,
-        gold_input=gold_input,
+        gold_input=generation_input(generation),
         expected=DocPage.model_validate(generation.doc_json),
         source=source or f"generation:{generation.id}",
         notes=notes,

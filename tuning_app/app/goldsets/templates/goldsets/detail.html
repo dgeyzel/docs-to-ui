@@ -104,18 +104,26 @@
 
     <section class="card" aria-labelledby="import-generation-heading">
         <h2 class="card-title" id="import-generation-heading">Import a Docs app generation</h2>
-        <p class="hint">Recent finished {{ gold_set.language }} generations. Importing copies the input and the generated page as a draft example.</p>
+        <p class="hint">Showing {{ generations|length }} of {{ generations_total }} successful {{ gold_set.language }} generations, newest first. Failed generations and other languages can't be imported into this set. Importing copies the input and the generated page as a draft example.</p>
+        <p class="hint">Each page's operations and parameters are compared with the parser's; examples and descriptions aren't checked. If you import one with something missing, fix its expected page before approving it: replace it from the parser, or edit it by hand.</p>
         {% if generations %}
         <div class="table-scroll">
             <table class="data-table">
                 <thead>
-                    <tr><th scope="col">Generation</th><th scope="col">Model</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Import</span></th></tr>
+                    <tr><th scope="col">Generation</th><th scope="col">Model</th><th scope="col">Page</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Import</span></th></tr>
                 </thead>
                 <tbody>
                     {% for generation in generations %}
                     <tr>
                         <td>#{{ generation.id }} {{ generation.display_name }}</td>
                         <td>{{ generation.model or "—" }}</td>
+                        <td>
+                            {% if generation_gaps[generation.id] %}
+                            <span class="diff-badge diff-badge-missing">{{ generation_gaps[generation.id] }}</span>
+                            {% else %}
+                            <span class="hint">Nothing missing</span>
+                            {% endif %}
+                        </td>
                         <td class="meta-text">{{ localtime(generation.created_at).strftime("%b %d, %H:%M") }}</td>
                         <td>
                             {% if ("generation:" ~ generation.id) in imported %}

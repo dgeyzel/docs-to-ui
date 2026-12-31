@@ -314,7 +314,7 @@ A **gold set** is a named collection of **gold examples** for one language.
   - start empty;
   - **seed from the parser** (the `parser` strategy);
   - **seed from a model** (the `llm` strategy with a chosen model).
-- **Import a Docs app generation** (its input and output) as a draft.
+- **Import a Docs app generation** (its input and output) as a draft. The page lists the 20 newest successful generations in the set's language, says how many there are in total, and flags those whose page lacks operations or parameters that the parser finds. A flagged one can still be imported.
 - **Import from feedback.** 👎 feedback with a correction becomes a draft that keeps the correction as a note.
 - **Import a gold-set file** (`GoldSetFile` JSON). `scripts/build_python_gold_set.py` builds a 100-example Python set this way: slices of permissively licensed GitHub projects at pinned commits, perturbed copies of well-known modules (renamed names and changed defaults, to catch answers written from memory), and synthetic inputs in `scripts/gold_sources/python/synthetic/`. Inputs go through the Docs app's intake, pages are seeded from the parser, splits are assigned per project, and every example is a draft.
 

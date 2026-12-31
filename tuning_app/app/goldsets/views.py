@@ -38,6 +38,7 @@ from app.goldsets.services import (
     create_example,
     describe_input_error,
     empty_page,
+    generation_gaps,
     import_feedback,
     import_generation,
     import_gold_set,
@@ -190,11 +191,17 @@ class GoldSetDetailView(TemplateView):
             for split in ("train", "dev", "test")
         }
         context["content_hash"] = content_hash(gold_set)
-        context["generations"] = list(
-            Generation.query.filter(
-                status=GenerationStatus.SUCCEEDED.value, language=gold_set.language
-            ).order_by("-created_at")[:RECENT_GENERATIONS_LIMIT]
+        importable = Generation.query.filter(
+            status=GenerationStatus.SUCCEEDED.value, language=gold_set.language
         )
+        context["generations"] = list(
+            importable.order_by("-created_at")[:RECENT_GENERATIONS_LIMIT]
+        )
+        context["generations_total"] = importable.count()
+        context["generation_gaps"] = {
+            generation.id: generation_gaps(generation)
+            for generation in context["generations"]
+        }
         context["imported"] = {example.source for example in examples}
         context["feedback"] = correctable_feedback(
             gold_set, limit=RECENT_GENERATIONS_LIMIT

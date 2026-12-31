@@ -404,6 +404,72 @@ def test_a_docs_app_generation_is_imported_as_a_draft() -> None:
     )
 
 
+def cut_page(generation: Generation, *, operations: int, params: bool) -> None:
+    page = DocPage.model_validate(generation.doc_json).model_dump(mode="json")
+    kept = page["surface"]["operations"][:operations]
+    if not params:
+        kept = [op | {"params": []} for op in kept]
+    page["surface"]["operations"] = kept
+    generation.doc_json = page
+    generation.update(fields=["doc_json"])
+
+
+def test_a_complete_generation_is_listed_with_nothing_missing() -> None:
+    gold_set = make_set()
+    succeeded_generation()
+
+    body = Client().get(f"/tuning/goldsets/{gold_set.id}").content.decode()
+
+    assert "Nothing missing" in body
+    assert "Showing 1 of 1 successful openapi generations" in body
+
+
+@pytest.mark.parametrize(
+    ("operations", "params", "flag"),
+    [
+        (1, True, "Missing 4 of 5 operations"),
+        (5, False, "Missing 7 of 7 parameters"),
+    ],
+)
+def test_incomplete_generations_are_flagged(
+    operations: int, params: bool, flag: str
+) -> None:
+    gold_set = make_set()
+    cut_page(succeeded_generation(), operations=operations, params=params)
+
+    body = Client().get(f"/tuning/goldsets/{gold_set.id}").content.decode()
+
+    assert flag in body
+    assert "Nothing missing" not in body
+
+
+def test_a_generation_the_parser_cannot_read_is_listed_as_not_checked() -> None:
+    gold_set = make_set()
+    generation = succeeded_generation()
+    generation.input_blob = b"openapi: [unclosed"
+    generation.update(fields=["input_blob"])
+
+    response = Client().get(f"/tuning/goldsets/{gold_set.id}")
+
+    assert response.status_code == 200
+    assert "Not checked" in response.content.decode()
+
+
+def test_the_import_list_says_how_many_generations_it_leaves_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.goldsets import views
+
+    monkeypatch.setattr(views, "RECENT_GENERATIONS_LIMIT", 1)
+    gold_set = make_set()
+    succeeded_generation()
+    succeeded_generation()
+
+    body = Client().get(f"/tuning/goldsets/{gold_set.id}").content.decode()
+
+    assert "Showing 1 of 2 successful openapi generations" in body
+
+
 def test_generations_in_another_language_cannot_be_imported() -> None:
     gold_set = make_set("Py", "python")
     generation = succeeded_generation()
